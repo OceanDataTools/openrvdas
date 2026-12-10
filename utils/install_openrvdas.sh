@@ -1312,8 +1312,9 @@ function setup_new_ui_backend {
         echo "Creating web backend .env..."
         SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 
-        # Bootstrap credentials are included so Alembic's init migration can
-        # seed the admin account; they are stripped out after migrations run.
+        # No DEFAULT_ADMIN_* here: the admin account is created with the
+        # backend's command-line tool below, so its password never touches
+        # the disk.
         cat > "${BACKEND_DIR}/.env" <<EOF
 DATABASE_URL=sqlite+aiosqlite:////${BACKEND_DIR}/db.sqlite3
 SECRET_KEY=${SECRET_KEY}
@@ -1323,10 +1324,6 @@ FRONTEND_URL=${FRONTEND_URL}
 CACHED_DATA_SERVER_HOST=localhost
 CACHED_DATA_SERVER_PORT=${CACHED_DATA_SERVER_PORT}
 ENVIRONMENT=Production
-DEFAULT_ADMIN_USERNAME=${WEB_ADMIN_USER}
-DEFAULT_ADMIN_PASSWORD=${WEB_ADMIN_PASS}
-DEFAULT_ADMIN_FULLNAME=Administrator
-DEFAULT_ADMIN_EMAIL=admin@example.com
 EOF
         echo "Web backend .env created."
     else
@@ -1334,7 +1331,7 @@ EOF
         sed -i -e "s|^FRONTEND_URL=.*|FRONTEND_URL=${FRONTEND_URL}|" "${BACKEND_DIR}/.env"
 
         # Merge any keys added to the template since first install, skipping
-        # SECRET_KEY (must not rotate) and DEFAULT_ADMIN_* (bootstrap-only).
+        # SECRET_KEY (must not rotate).
         _BACKEND_DEFAULTS=$(cat <<ENVDEFAULTS
 DATABASE_URL=sqlite+aiosqlite:////${BACKEND_DIR}/db.sqlite3
 ACCESS_TOKEN_EXPIRE_MINUTES=15
@@ -1362,9 +1359,12 @@ ENVDEFAULTS
     #   COOKIE_SECURE: browsers drop Secure cookies on plain-HTTP pages, and
     #     the React UI restores the login session from the refresh cookie, so
     #     without SSL it must be false or every reload logs the user out.
+    #   ALLOW_SELF_REGISTER: always false. OpenRVDAS has one web account, the
+    #     admin created here (#768); an earlier "true" is overwritten.
     if [ "$EXPOSE_API_DOCS" == "yes" ]; then _API_DOCS=true; else _API_DOCS=false; fi
     if [ "$USE_SSL" == "yes" ]; then _COOKIE_SECURE=true; else _COOKIE_SECURE=false; fi
-    for setting in "EXPOSE_API_DOCS=${_API_DOCS}" "COOKIE_SECURE=${_COOKIE_SECURE}"; do
+    for setting in "EXPOSE_API_DOCS=${_API_DOCS}" "COOKIE_SECURE=${_COOKIE_SECURE}" \
+                   "ALLOW_SELF_REGISTER=false"; do
         key="${setting%%=*}"
         if grep -q "^${key}=" "${BACKEND_DIR}/.env"; then
             sed -i -e "s|^${key}=.*|${setting}|" "${BACKEND_DIR}/.env"
@@ -1432,18 +1432,94 @@ ENVDEFAULTS
         --trusted-host pypi.org --trusted-host files.pythonhosted.org \
         $MAIN_VENV_FASTAPI_REQS
 
-    echo "Running database migrations..."
-    cd "$BACKEND_DIR"
-    "$BACKEND_VENV/bin/alembic" upgrade head
-
-    # Strip bootstrap credentials now that the DB is seeded
+    # Installers before #768 wrote the admin password into .env and removed
+    # it after the migration; one that failed in between left it there.
     sed -i -e '/^DEFAULT_ADMIN_USERNAME=/d' \
            -e '/^DEFAULT_ADMIN_PASSWORD=/d' \
            -e '/^DEFAULT_ADMIN_FULLNAME=/d' \
            -e '/^DEFAULT_ADMIN_EMAIL=/d' \
            "${BACKEND_DIR}/.env"
 
+    echo "Running database migrations..."
+    cd "$BACKEND_DIR"
+    "$BACKEND_VENV/bin/alembic" upgrade head
     cd ${INSTALL_ROOT}/openrvdas
+
+    # WEB_ADMIN_PASS is set on a new install, or on a re-run when the
+    # password is to be reset. The tool reads it from stdin (printf is a
+    # shell builtin, so it never appears in a process listing).
+    if [ -n "$WEB_ADMIN_PASS" ]; then
+        # One username per line, or "No users".
+        _WEB_USERS=$(backend_users list | cut -f1)
+        if [ -z "$_WEB_USERS" ]; then
+            echo "Couldn't list the web UI's accounts (see above)."
+            exit 1
+        elif echo "$_WEB_USERS" | grep -Fxq "$WEB_ADMIN_USER"; then
+            echo "Setting the password of web UI admin '${WEB_ADMIN_USER}'..."
+            if ! printf '%s\n' "$WEB_ADMIN_PASS" | backend_users reset-password \
+                    "$WEB_ADMIN_USER" --password-stdin; then
+                echo "WARNING: the password was not changed (see above). To reset it later:"
+                web_admin_reset_command "$WEB_ADMIN_USER"
+            fi
+        elif [ "$_WEB_USERS" == "No users" ]; then
+            # Without this account nobody can log in, so a failure stops here.
+            echo "Creating web UI admin '${WEB_ADMIN_USER}'..."
+            if ! printf '%s\n' "$WEB_ADMIN_PASS" | backend_users create \
+                    "$WEB_ADMIN_USER" --email admin@example.com \
+                    --full-name Administrator --role admin --password-stdin; then
+                echo "Couldn't create web UI admin '${WEB_ADMIN_USER}' (see above)."
+                exit 1
+            fi
+        else
+            # Never a second account (#768): most likely a mistyped name.
+            echo "WARNING: there's no web UI account named '${WEB_ADMIN_USER}', so no"
+            echo "password was changed. Existing accounts: $(echo $_WEB_USERS)"
+            echo "To reset one of them:"
+            web_admin_reset_command "<username>"
+        fi
+        WEB_ADMIN_PASS=
+        unset WEB_ADMIN_PASS
+    fi
+}
+
+###########################################################################
+# Run the backend's account tool (web_backend/app/scripts/users.py) from the
+# backend directory, where it finds its .env. Expects BACKEND_DIR and
+# BACKEND_VENV. stdin is passed through, for --password-stdin.
+function backend_users {
+    (cd "$BACKEND_DIR" && "$BACKEND_VENV/bin/python" -m app.scripts.users "$@")
+}
+
+###########################################################################
+# Print the command that resets the web UI admin's password ($1) after the
+# install, when the tree belongs to RVDAS_USER.
+function web_admin_reset_command {
+    echo "  cd ${INSTALL_ROOT}/openrvdas/web_backend && \\"
+    echo "    sudo -u ${RVDAS_USER} .venv/bin/python -m app.scripts.users reset-password $1"
+}
+
+###########################################################################
+# Ask for a new web UI admin password twice, without echo, until the two
+# match and the backend would accept it (app/utils.py password_problem:
+# at least 8 characters, at most 72 bytes). Sets WEB_ADMIN_PASS.
+function read_web_admin_password {
+    while true; do
+        IFS= read -r -s -p "  New admin password: " WEB_ADMIN_PASS
+        echo
+        IFS= read -r -s -p "  Type it again to confirm: " _WEB_ADMIN_PASS2
+        echo
+        if [ "$WEB_ADMIN_PASS" != "$_WEB_ADMIN_PASS2" ]; then
+            echo "  The passwords don't match. Try again."
+        elif [ ${#WEB_ADMIN_PASS} -lt 8 ]; then
+            echo "  Use at least 8 characters."
+        elif [ "$(printf '%s' "$WEB_ADMIN_PASS" | LC_ALL=C wc -c | tr -d ' ')" -gt 72 ]; then
+            echo "  Use at most 72 bytes (fewer characters if it has accented"
+            echo "  letters or symbols)."
+        else
+            break
+        fi
+    done
+    _WEB_ADMIN_PASS2=
 }
 
 ###########################################################################
@@ -2445,18 +2521,23 @@ if [ "$UI_TYPE" == "react" ]; then
 
     echo
     echo "#####################################################################"
+    # The React UI has exactly one account, its admin (#768). Nothing in the
+    # UI creates accounts; a lost password is reset from the command line.
+    WEB_ADMIN_USER=${DEFAULT_WEB_ADMIN_USER:-$RVDAS_USER}
+    WEB_ADMIN_PASS=
     if [ -f "${INSTALL_ROOT}/openrvdas/web_backend/db.sqlite3" ]; then
-        echo "React web UI database already exists; skipping admin account setup."
-        echo "Manage admin accounts via the web UI after installation."
-        WEB_ADMIN_USER=${DEFAULT_WEB_ADMIN_USER:-$RVDAS_USER}
-        WEB_ADMIN_PASS=
+        echo "The React web UI's database, and its admin account, already exist."
+        yes_no "Reset the web UI admin password? " no
+        if [ "$YES_NO_RESULT" == "yes" ]; then
+            read -p "  Admin username? (${WEB_ADMIN_USER}) " _ANSWER
+            WEB_ADMIN_USER=${_ANSWER:-$WEB_ADMIN_USER}
+            read_web_admin_password
+        fi
     else
-        echo "Initial admin account for the React web UI:"
-        read -p "  Admin username? (${DEFAULT_WEB_ADMIN_USER:-$RVDAS_USER}) " WEB_ADMIN_USER
-        WEB_ADMIN_USER=${WEB_ADMIN_USER:-${DEFAULT_WEB_ADMIN_USER:-$RVDAS_USER}}
-        read -s -p "  Admin password? (${WEB_ADMIN_USER}) " WEB_ADMIN_PASS
-        echo
-        WEB_ADMIN_PASS=${WEB_ADMIN_PASS:-${WEB_ADMIN_USER}}
+        echo "The React web UI has one account, its admin. Choose its login:"
+        read -p "  Admin username? (${WEB_ADMIN_USER}) " _ANSWER
+        WEB_ADMIN_USER=${_ANSWER:-$WEB_ADMIN_USER}
+        read_web_admin_password
     fi
 else
     EXPOSE_API_DOCS=no
@@ -2738,6 +2819,14 @@ else
 fi
 echo "  source ${INSTALL_ROOT}/openrvdas/venv/bin/activate"
 echo
+
+if [ "$UI_TYPE" == "react" ]; then
+    echo "The React web UI has one account, '${WEB_ADMIN_USER}'. Once logged in,"
+    echo "it can change its password on the profile page. To reset a lost"
+    echo "password, run:"
+    web_admin_reset_command "$WEB_ADMIN_USER"
+    echo
+fi
 
 # Cruise definitions carry their own copy of the CDS address, in the
 # data_server variable that logger templates interpolate. The installer has
