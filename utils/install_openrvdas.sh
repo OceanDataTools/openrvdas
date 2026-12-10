@@ -1355,6 +1355,24 @@ ENVDEFAULTS
         done <<< "$_BACKEND_DEFAULTS"
     fi
 
+    # Settings that follow this run's answers, so they replace whatever an
+    # earlier run wrote rather than being merged only when missing.
+    #   EXPOSE_API_DOCS: the backend serves /docs, /redoc and /openapi.json
+    #     only when this is true (nginx proxies them only then, too).
+    #   COOKIE_SECURE: browsers drop Secure cookies on plain-HTTP pages, and
+    #     the React UI restores the login session from the refresh cookie, so
+    #     without SSL it must be false or every reload logs the user out.
+    if [ "$EXPOSE_API_DOCS" == "yes" ]; then _API_DOCS=true; else _API_DOCS=false; fi
+    if [ "$USE_SSL" == "yes" ]; then _COOKIE_SECURE=true; else _COOKIE_SECURE=false; fi
+    for setting in "EXPOSE_API_DOCS=${_API_DOCS}" "COOKIE_SECURE=${_COOKIE_SECURE}"; do
+        key="${setting%%=*}"
+        if grep -q "^${key}=" "${BACKEND_DIR}/.env"; then
+            sed -i -e "s|^${key}=.*|${setting}|" "${BACKEND_DIR}/.env"
+        else
+            echo "$setting" >> "${BACKEND_DIR}/.env"
+        fi
+    done
+
     echo "Creating web backend virtual environment..."
     # Use the same interpreter as the main venv. find_python guarantees
     # 3.11+, which web_backend/pyproject.toml also requires (its app/main.py
@@ -1395,12 +1413,24 @@ ENVDEFAULTS
         "setuptools_scm>=8,<11"
 
     # Install packages needed by async_fastapi_server_api into the main venv
-    # so logger_manager can import them when using --database fastapi.
+    # so logger_manager can import them when using --database fastapi. Take
+    # their version ranges from the backend's requirements.txt, so both venvs
+    # run the versions the backend was tested with (and an older copy already
+    # in the main venv is upgraded). pydantic comes with fastapi.
     echo "Installing FastAPI dependencies into main OpenRVDAS venv..."
+    MAIN_VENV_FASTAPI_REQS=$(grep -E '^(fastapi|sqlalchemy|aiosqlite|greenlet|pydantic-settings)[<>=]' \
+        "$BACKEND_DIR/requirements.txt" || true)
+    if [ "$(echo "$MAIN_VENV_FASTAPI_REQS" | grep -c .)" -ne 5 ]; then
+        echo "Couldn't find fastapi, sqlalchemy, aiosqlite, greenlet and"
+        echo "pydantic-settings in $BACKEND_DIR/requirements.txt; found:"
+        echo "$MAIN_VENV_FASTAPI_REQS"
+        exit 1
+    fi
+    # Unquoted on purpose: one argument per line. No line contains spaces
+    # or glob characters.
     "${INSTALL_ROOT}/openrvdas/venv/bin/pip" install --quiet \
         --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-        "fastapi>=0.135.0" "sqlalchemy>=2.0" "aiosqlite>=0.22" "greenlet>=3.2" \
-        "pydantic>=2.0" "pydantic-settings>=2.0"
+        $MAIN_VENV_FASTAPI_REQS
 
     echo "Running database migrations..."
     cd "$BACKEND_DIR"
@@ -1440,6 +1470,11 @@ function setup_new_ui_frontend {
                 echo "  Added missing key: ${key}"
             fi
         done < "${FRONTEND_DIR}/.env.dist"
+
+        # Removed in web_frontend v2.0.0: whether self-registration is
+        # offered is now up to the backend (ALLOW_SELF_REGISTER, off).
+        sed -i -e '/^# Allow users to self-register/d' \
+               -e '/^VITE_ALLOW_SELF_REGISTER=/d' "${FRONTEND_DIR}/.env"
     fi
 
     echo "Installing frontend dependencies..."
@@ -2405,7 +2440,7 @@ if [ "$UI_TYPE" == "react" ]; then
     echo "interface at /docs and /redoc. These are useful for development and"
     echo "debugging, but expose your API surface publicly with no authentication."
     echo
-    yes_no "Expose FastAPI OpenAPI docs (/docs, /redoc) via nginx? " $DEFAULT_EXPOSE_API_DOCS
+    yes_no "Expose FastAPI OpenAPI docs (/docs, /redoc)? " $DEFAULT_EXPOSE_API_DOCS
     EXPOSE_API_DOCS=$YES_NO_RESULT
 
     echo
