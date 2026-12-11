@@ -41,7 +41,8 @@ import time
 # Imports for running CachedDataServer
 from server.cached_data_server import CachedDataServer  # noqa: E402
 
-from server.logger_runner import (LoggerRunner, STDERR_MAX_BYTES,
+from server.logger_runner import (LoggerRunner, STATUS_INTERVAL,
+                                  STDERR_MAX_BYTES,
                                   STDERR_BACKUP_COUNT)  # noqa: E402
 from server.server_api import ServerAPI  # noqa: E402
 from server.state_journal import StateJournal, config_hash  # noqa: E402
@@ -114,9 +115,16 @@ class LoggerState:
         # config_snapshot.code_version(); None if not being journaled.
         self.code = None
 
-        # The data_status (see LoggerManager.get_status()) last reported,
-        # so a change to or from STALE/NO_DATA is logged once.
+        # The data_status get_status() last gave the logger, which a
+        # STALE/NO_DATA logger keeps until its data has resumed (see
+        # LoggerManager._data_activity()), and the record count when the
+        # logger first read data again.
         self.data_status = None
+        self.recovery_records = None
+
+        # The data_status last reported, so a change to or from
+        # STALE/NO_DATA is logged and journaled once.
+        self.reported_data_status = None
 
 ################################################################################
 ################################################################################
@@ -615,7 +623,12 @@ class LoggerManager:
         data_status - None if the logger has no deadman_seconds (see
               __init__()); otherwise OK, STALE if it has gone more than
               deadman_seconds without data, or NO_DATA if it hasn't read
-              anything in the deadman_seconds since it started.
+              anything in the deadman_seconds since it started. To allow
+              for the logger reporting its reads only every STATUS_INTERVAL
+              seconds, STALE and NO_DATA wait that much longer. A STALE or
+              NO_DATA logger stays so until it has read two records within
+              deadman_seconds of each other, so a sensor whose gaps hover
+              around the threshold doesn't flap between OK and STALE.
 
         readers - the same counts for each of its readers, in config order,
               and whether that reader has returned None (given up).
@@ -635,10 +648,13 @@ class LoggerManager:
                 else:
                     status = 'STARTING'
                 logger_status[logger] = {'config': config_name, 'status': status}
-                logger_status[logger].update(
-                    self._data_activity(logger, state, now) if status == 'RUNNING'
-                    else {'records': None, 'seconds_since_data': None,
-                          'data_status': None, 'readers': None})
+                if status == 'RUNNING':
+                    logger_status[logger].update(self._data_activity(logger, state, now))
+                else:
+                    state.data_status = state.recovery_records = None
+                    logger_status[logger].update(
+                        {'records': None, 'seconds_since_data': None,
+                         'data_status': None, 'readers': None})
         return logger_status
 
     ############################
@@ -660,19 +676,46 @@ class LoggerManager:
             readers = []  # no report yet
             last_received = None
 
+        records = sum(reader['records'] for reader in readers)
         data_status = None
         deadman_seconds = self._deadman_seconds(logger)
         if deadman_seconds:
+            # The logger reports its reads every STATUS_INTERVAL seconds, so
+            # one may have arrived that long ago without our hearing of it.
+            limit = deadman_seconds + STATUS_INTERVAL
             if last_received is not None:
-                data_status = 'STALE' if now - last_received > deadman_seconds else 'OK'
+                data_status = 'STALE' if now - last_received > limit else 'OK'
             else:
                 started = state.runner.started_at or state.last_started
-                data_status = 'NO_DATA' if now - started > deadman_seconds else 'OK'
+                data_status = 'NO_DATA' if now - started > limit else 'OK'
+            data_status = self._debounce_data_status(state, data_status, records)
+        else:
+            state.recovery_records = None
+        state.data_status = data_status
 
-        return {'records': sum(reader['records'] for reader in readers),
+        return {'records': records,
                 'seconds_since_data': age(last_received),
                 'data_status': data_status,
                 'readers': readers}
+
+    ############################
+    @staticmethod
+    def _debounce_data_status(state, data_status, records):
+        """Return the data_status to give a logger whose raw status is
+        data_status. A logger that was STALE or NO_DATA stays so after it
+        reads a record until it reads another without going STALE in
+        between: then its data has resumed. Otherwise a sensor reporting
+        about as often as its deadman threshold would go STALE and OK
+        again with every record."""
+        problems = ('STALE', 'NO_DATA')
+        if data_status == 'OK' and state.data_status in problems:
+            # The first record back; a restart starts the count over
+            if state.recovery_records is None or records < state.recovery_records:
+                state.recovery_records = records
+            if records <= state.recovery_records:
+                return state.data_status  # not yet resumed
+        state.recovery_records = None
+        return data_status
 
     ############################
     def _deadman_seconds(self, logger):
@@ -704,8 +747,8 @@ class LoggerManager:
                 state = self.logger_states.get(logger)
                 if not state:
                     continue
-                new, old = status.get('data_status'), state.data_status
-                state.data_status = new
+                new, old = status.get('data_status'), state.reported_data_status
+                state.reported_data_status = new
                 if new in problems and old not in problems:
                     since = status.get('seconds_since_data')
                     if new == 'NO_DATA':
