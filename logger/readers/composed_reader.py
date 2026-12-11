@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import time
 
 from logger.readers.reader import Reader  # noqa: E402
 
@@ -108,6 +109,16 @@ class ComposedReader(Reader):
         # Set when a reader adds something to the queue
         self.queue_has_record = threading.Event()
 
+        # Per-reader activity, for status reporting (see status()): how many
+        # non-empty records each reader has returned, and when it last
+        # returned one. Counted as records come out of the readers, before
+        # any transforms, so they say "the source sent data" even if a
+        # transform later drops the record. Updated from reader threads, so
+        # guarded by a lock.
+        self.records = [0] * self.num_readers
+        self.last_received = [None] * self.num_readers
+        self.status_lock = threading.Lock()
+
     ############################
     def read(self):
         """
@@ -116,7 +127,12 @@ class ComposedReader(Reader):
         # If we only have one reader, there's no point making things
         # complicated. Just read, transform, return.
         if len(self.readers) == 1:
-            return self._apply_transforms(self.readers[0].read())
+            record = self.readers[0].read()
+            if record is None:
+                self.reader_returned_eof[0] = True
+            else:
+                self._note_record(0, record)
+            return self._apply_transforms(record)
 
         # Do we have anything in the queue? Note: safe to check outside of
         # lock, because we're the only method that actually *removes*
@@ -212,6 +228,7 @@ class ComposedReader(Reader):
                     self.reader_returned_eof[index] = True
                     return
 
+            self._note_record(index, record)
             logging.debug('    Reader #%d has record, released reader_lock.', index)
 
             # Add record to queue and note that an append event has
@@ -227,6 +244,36 @@ class ComposedReader(Reader):
 
             # Now clear of queue_lock
             logging.debug('    Reader #%d released queue_lock - looping', index)
+
+    ############################
+    def _note_record(self, index, record):
+        """Count a record returned by readers[index], if it holds any data.
+        Empty records ('' or []) don't count: some readers return them when a
+        read times out with nothing received."""
+        try:
+            if len(record) == 0:
+                return
+        except TypeError:
+            pass  # no length, e.g. a DASRecord: counts as data
+        with self.status_lock:
+            self.records[index] += 1
+            self.last_received[index] = time.time()
+
+    ############################
+    def status(self):
+        """Return a snapshot of each reader's activity as a dict of lists,
+        one entry per reader, in the order the readers were given:
+        ```
+        {'records': [1234, 0],            # non-empty records returned
+         'last_received': [1712345678.9,  # time.time() of the latest one,
+                           None],         #   None if it hasn't returned any
+         'eof': [False, False]}           # whether it has returned None
+        ```
+        """
+        with self.status_lock:
+            return {'records': list(self.records),
+                    'last_received': list(self.last_received),
+                    'eof': list(self.reader_returned_eof)}
 
     ############################
     def _apply_transforms(self, record):

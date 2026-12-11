@@ -570,6 +570,13 @@ def build_arg_parser():
     parser.add_argument('--check_format', dest='check_format',
                         action='store_true', default=False, help='Deprecated ')
 
+    parser.add_argument('--status_interval', dest='status_interval',
+                        type=float, default=None,
+                        help='Every this many seconds, write a line to stderr '
+                        'with how many records each reader has returned and '
+                        'when it last returned one. Used by LoggerRunner; may '
+                        'be given along with --config_file or --config_string.')
+
     parser.add_argument('-v', '--verbosity', dest='verbosity',
                         default=0, action='count',
                         help='Increase output verbosity')
@@ -632,6 +639,10 @@ def listener_from_config_args(argv, parser, parsed_args):
     while i < len(argv):
         if argv[i] in ['-v', '--verbosity']:
             i += 1
+        elif argv[i] == '--status_interval':
+            i += 2
+        elif argv[i].startswith('--status_interval='):
+            i += 1
         elif '--config_file'.find(argv[i]) == 0:
             i += 2
         elif '--config_string'.find(argv[i]) == 0:
@@ -641,7 +652,8 @@ def listener_from_config_args(argv, parser, parsed_args):
             i += 1
         else:
             parser.error('When --config_file or --config_string are '
-                         'specified, no other command line args except -v, '
+                         'specified, no other command line args except -v '
+                         'and --status_interval '
                          'may be used: '
                          '{}'.format(argv[i]))
 
@@ -970,6 +982,8 @@ def main(argv=None):
 
     # Whichever way we create the listener, run it.
     listener = build_listener(argv, parser, parsed_args)
+    if parsed_args.status_interval:
+        listener.status_interval = parsed_args.status_interval
     listener.run()
 
 

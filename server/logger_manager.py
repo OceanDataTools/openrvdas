@@ -114,6 +114,10 @@ class LoggerState:
         # config_snapshot.code_version(); None if not being journaled.
         self.code = None
 
+        # The data_status (see LoggerManager.get_status()) last reported,
+        # so a change to or from STALE/NO_DATA is logged once.
+        self.data_status = None
+
 ################################################################################
 ################################################################################
 
@@ -127,7 +131,7 @@ class LoggerManager:
                  stderr_backup_count=STDERR_BACKUP_COUNT,
                  max_tries=DEFAULT_MAX_TRIES, min_uptime=DEFAULT_MIN_UPTIME,
                  interval=0.5, logger_log_level=logging.WARNING,
-                 state_journal=None, snapshot_dir=None):
+                 state_journal=None, snapshot_dir=None, deadman_seconds=None):
         """Read desired logger configs from the data store and try to keep
         the loggers specified in those configs running.
         ```
@@ -173,6 +177,13 @@ class LoggerManager:
               server/config_snapshot.py) each time a definition is loaded,
               and each time a file it depends on changes. Snapshots are
               taken in the background. If None, none are taken.
+
+        deadman_seconds - how many seconds a running logger may go without
+              reading any data before get_status() reports it as STALE (or
+              NO_DATA, if it hasn't read anything since it started). A
+              logger's own 'deadman_seconds' in the cruise definition
+              overrides this. If None (the default), only loggers that set
+              their own are checked.
         ```
         """
         # Set signal to catch SIGTERM and convert it into a
@@ -210,6 +221,7 @@ class LoggerManager:
         self.max_tries = max_tries
         self.min_uptime = min_uptime
         self.interval = interval
+        self.deadman_seconds = deadman_seconds
         self.logger_log_level = logger_log_level
         self.journal = StateJournal(state_journal)
         self.code_version_cache = (0, None)  # (time computed, version)
@@ -573,19 +585,43 @@ class LoggerManager:
 
     ############################
     def get_status(self):
-        """Return a dict of the current config name and current run status of
-        each logger in the form, e.g.:
+        """Return a dict of the current config name, run status and data
+        activity of each logger in the form, e.g.:
 
-        {'s330': {'config':'s330->net', 'status':'RUNNING'},
-         'gyr1': {'config':'gyr1->file', 'status':'FAILED'},
+        {'s330': {'config': 's330->net', 'status': 'RUNNING',
+                  'records': 18234, 'seconds_since_data': 0.4,
+                  'data_status': 'OK',
+                  'readers': [{'records': 18234, 'seconds_since_data': 0.4,
+                               'eof': False}]},
+         'gyr1': {'config': 'gyr1->file', 'status': 'FAILED',
+                  'records': None, 'seconds_since_data': None,
+                  'data_status': None, 'readers': None},
         }
 
         Possible status are EXITED, RUNNING, FAILED and STARTING. EXITED
         is the status when a logger is not 'runnable' - e.g. the 'off'
         config. STARTING is used when a runner is runnable but is not
         running and is not FAILED - i.e. we haven't given up on it.
+
+        The other fields are None unless the logger is RUNNING:
+
+        records - how many non-empty records the logger's readers have
+              returned since it was started, before any transforms. A
+              display can show activity whenever it goes up.
+
+        seconds_since_data - how long ago any of its readers last returned
+              one; None if none has since it was started.
+
+        data_status - None if the logger has no deadman_seconds (see
+              __init__()); otherwise OK, STALE if it has gone more than
+              deadman_seconds without data, or NO_DATA if it hasn't read
+              anything in the deadman_seconds since it started.
+
+        readers - the same counts for each of its readers, in config order,
+              and whether that reader has returned None (given up).
         """
         logger_status = {}
+        now = time.time()
         with self.config_lock:
             for logger, state in self.logger_states.items():
                 config_name = state.config.get('name', 'no name')
@@ -599,7 +635,94 @@ class LoggerManager:
                 else:
                     status = 'STARTING'
                 logger_status[logger] = {'config': config_name, 'status': status}
+                logger_status[logger].update(
+                    self._data_activity(logger, state, now) if status == 'RUNNING'
+                    else {'records': None, 'seconds_since_data': None,
+                          'data_status': None, 'readers': None})
         return logger_status
+
+    ############################
+    def _data_activity(self, logger, state, now):
+        """Return the records, seconds_since_data, data_status and readers
+        fields of get_status() for a running logger."""
+        def age(timestamp):
+            return None if timestamp is None else round(max(now - timestamp, 0), 1)
+
+        reader_status = state.runner.reader_status()
+        if reader_status:
+            readers = [{'records': records, 'seconds_since_data': age(last), 'eof': eof}
+                       for records, last, eof in zip(reader_status['records'],
+                                                     reader_status['last_received'],
+                                                     reader_status['eof'])]
+            last_received = max((last for last in reader_status['last_received']
+                                 if last is not None), default=None)
+        else:
+            readers = []  # no report yet
+            last_received = None
+
+        data_status = None
+        deadman_seconds = self._deadman_seconds(logger)
+        if deadman_seconds:
+            if last_received is not None:
+                data_status = 'STALE' if now - last_received > deadman_seconds else 'OK'
+            else:
+                started = state.runner.started_at or state.last_started
+                data_status = 'NO_DATA' if now - started > deadman_seconds else 'OK'
+
+        return {'records': sum(reader['records'] for reader in readers),
+                'seconds_since_data': age(last_received),
+                'data_status': data_status,
+                'readers': readers}
+
+    ############################
+    def _deadman_seconds(self, logger):
+        """How many seconds the named logger may go without data: its own
+        'deadman_seconds' from the cruise definition if it has one, else
+        the manager's default. None means don't check."""
+        logger_def = self.loggers.get(logger) if isinstance(self.loggers, dict) else None
+        value = logger_def.get('deadman_seconds') if isinstance(logger_def, dict) else None
+        if value is None:
+            return self.deadman_seconds
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            value = 0
+        if value <= 0:
+            logging.debug('Ignoring deadman_seconds of logger %s: %r is not '
+                          'a positive number', logger, logger_def.get('deadman_seconds'))
+            return self.deadman_seconds
+        return value
+
+    ############################
+    def _report_data_status(self, logger_status):
+        """Log, and record in the journal, each running logger that has
+        just stopped receiving data or has just started again, so these
+        events are kept even when nobody is watching a display."""
+        problems = ('STALE', 'NO_DATA')
+        with self.config_lock:
+            for logger, status in logger_status.items():
+                state = self.logger_states.get(logger)
+                if not state:
+                    continue
+                new, old = status.get('data_status'), state.data_status
+                state.data_status = new
+                if new in problems and old not in problems:
+                    since = status.get('seconds_since_data')
+                    if new == 'NO_DATA':
+                        logging.warning('Logger %s has read no data since it '
+                                        'started', logger)
+                    else:
+                        logging.warning('Logger %s has read no data for %s seconds',
+                                        logger, since)
+                    self.journal.record('logger_data_stopped', logger=logger,
+                                        config=status.get('config'),
+                                        data_status=new, seconds_since_data=since,
+                                        deadman_seconds=self._deadman_seconds(logger))
+                elif new == 'OK' and old in problems:
+                    logging.warning('Logger %s is reading data again', logger)
+                    self.journal.record('logger_data_resumed', logger=logger,
+                                        config=status.get('config'),
+                                        data_status_before=old)
 
     ############################
     def _run_loggers_loop(self):
@@ -626,6 +749,7 @@ class LoggerManager:
         cached data server.
         """
         logger_status = self.get_status()
+        self._report_data_status(logger_status)
         self.logger_status = logger_status
         self.status_time = time.time()
         self._write_record_to_data_server('status:logger_status', logger_status)
@@ -1045,6 +1169,13 @@ if __name__ == '__main__':  # noqa: C901
                         help='How many seconds a logger must run to count as '
                         'having been successfully started and reset its '
                         'restart count.')
+    parser.add_argument('--deadman_seconds', dest='deadman_seconds',
+                        type=float, default=None,
+                        help='Report a running logger as STALE (or NO_DATA) '
+                        'when it has read no data for this many seconds. A '
+                        'logger\'s own deadman_seconds in the cruise '
+                        'definition overrides this. If omitted, only loggers '
+                        'that set their own are checked.')
 
     parser.add_argument('--no-console', dest='no_console', default=False,
                         action='store_true', help='Run without a console '
@@ -1057,6 +1188,8 @@ if __name__ == '__main__':  # noqa: C901
                         default=0, action='count',
                         help='Increase output verbosity of component loggers')
     args = parser.parse_args()
+    if args.deadman_seconds is not None and args.deadman_seconds <= 0:
+        parser.error('--deadman_seconds must be a positive number of seconds')
 
     # Set up logging first of all
     LOG_LEVELS = {0: logging.WARNING, 1: logging.INFO, 2: logging.DEBUG}
@@ -1132,6 +1265,7 @@ if __name__ == '__main__':  # noqa: C901
         stderr_backup_count=args.stderr_backup_count,
         max_tries=args.max_tries,
         min_uptime=args.min_uptime,
+        deadman_seconds=args.deadman_seconds,
         interval=args.interval,
         state_journal=None if args.state_journal.lower() == 'none' else args.state_journal,
         snapshot_dir=args.snapshot_dir,
