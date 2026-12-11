@@ -7,14 +7,16 @@
 #             STALE/NO DATA badge (the deadman is off unless set).
 #   s330      ~8 Hz, deadman_seconds 5: blinking dot, stays OK.
 #   knud      one record every ~10 s, deadman_seconds 15: slow blink, OK.
-#   pco2      one record every ~164 s, deadman_seconds 60: goes STALE for
-#             ~100 s between records, then back to OK when one arrives;
-#             each change shows up in the logs and state journal
-#             (logger_data_stopped / logger_data_resumed). May start as
-#             NO DATA, depending on where the simulator is in its file.
+#   pco2      one record every ~164 s, deadman_seconds 200: OK while the
+#             simulator runs. Stop simulate:simulate_nbp for over ~200 s
+#             to see STALE, then start it again: the first record shows
+#             RESUMING, and the next one, ~164 s later, brings it back to
+#             OK, since a STALE logger is OK again only once two records
+#             arrive within its threshold. Both changes show up in the logs
+#             and state journal (logger_data_stopped / logger_data_resumed).
 #   udp_gyr1  reads UDP port 6230, which nothing feeds by default:
-#             NO DATA after 10 s. Feed it by hand to see OK, then stop
-#             the feed to see STALE:
+#             NO DATA after ~10 s. Feed it by hand to see RESUMING and then
+#             OK, then stop the feed to see STALE:
 #
 #               logger/utils/simulate_data.py --udp 6230 \
 #                 --filebase test/NBP1406/data/gyr1/raw/NBP1406_gyr1
@@ -66,7 +68,7 @@ loggers:
       baud_rate: 19200
   pco2:
     logger_template: serial_logger_template
-    deadman_seconds: 60
+    deadman_seconds: 200
     variables:
       serial_port: /tmp/tty_pco2
       baud_rate: 9600
