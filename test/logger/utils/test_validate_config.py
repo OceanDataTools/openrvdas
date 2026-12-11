@@ -400,5 +400,75 @@ class TestIncludesOnlyFiles(unittest.TestCase):
         self.assertEqual(self.validate('logger/devices/NMEA_0183.yaml'), (True, []))
 
 
+TEMPLATED_CRUISE = """
+cruise: {id: TEST}
+default_mode: 'off'
+logger_templates:
+  udp_template:
+    deadman_seconds: <<deadman|10>>
+    configs:
+      'off': {}
+      'on':
+        readers: {class: UDPReader, kwargs: {port: 6224}}
+        writers: {class: TextFileWriter}
+loggers:
+  gps:
+    logger_template: udp_template
+    <<variables>>
+modes:
+  'off': {gps: gps-off}
+  'on': {gps: gps-on}
+"""
+
+
+class TestDeadmanSeconds(unittest.TestCase):
+    """A logger's optional deadman_seconds must be a positive number (#765)."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+
+    def validate(self, content):
+        path = os.path.join(self.temp_dir.name, 'cruise.yaml')
+        with open(path, 'w') as f:
+            f.write(content)
+        is_valid, errors = ConfigValidator().validate_file(path)
+        return is_valid, [str(e) for e in errors if 'deadman_seconds' in str(e)]
+
+    def plain(self, value):
+        return PLAIN_CRUISE.replace('gps: {configs: [gps-off, gps-on]}',
+                                    f'gps: {{configs: [gps-off, gps-on], '
+                                    f'deadman_seconds: {value}}}')
+
+    def templated(self, variables=''):
+        return TEMPLATED_CRUISE.replace('<<variables>>', variables)
+
+    def test_valid_values(self):
+        for value in ('10', '2.5'):
+            with self.subTest(value=value):
+                self.assertEqual(self.validate(self.plain(value)), (True, []))
+
+    def test_invalid_values(self):
+        for value in ('0', '-5', 'soon', 'true', '[10]'):
+            with self.subTest(value=value):
+                is_valid, errors = self.validate(self.plain(value))
+                self.assertFalse(is_valid)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn('loggers.gps.deadman_seconds', errors[0])
+
+    def test_from_a_template_with_default(self):
+        self.assertEqual(self.validate(self.templated()), (True, []))
+
+    def test_from_a_template_with_variable(self):
+        self.assertEqual(self.validate(self.templated('variables: {deadman: 3}')),
+                         (True, []))
+
+    def test_bad_value_from_a_template_variable(self):
+        is_valid, errors = self.validate(self.templated('variables: {deadman: -1}'))
+        self.assertFalse(is_valid)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn('loggers.gps.deadman_seconds', errors[0])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -55,9 +55,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 from logging.handlers import RotatingFileHandler
 
+from logger.listener.listener import STATUS_PREFIX  # noqa: E402
 from logger.utils.read_config import read_config  # noqa: E402
 from logger.utils.stderr_logging import DEFAULT_LOGGING_FORMAT  # noqa: E402
 
@@ -66,6 +68,10 @@ from logger.utils.stderr_logging import DEFAULT_LOGGING_FORMAT  # noqa: E402
 # should probably be extracted to a settings.py file somewhere.
 STDERR_MAX_BYTES = 1000000  # 1M per file
 STDERR_BACKUP_COUNT = 100  # 100 backups should be plenty
+
+# How often, in seconds, the logger reports its readers' activity (see
+# reader_status()).
+STATUS_INTERVAL = 1.0
 
 # Directory from which 'python -m logger.listener.listen' is runnable
 OPENRVDAS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -171,6 +177,11 @@ class LoggerRunner:
         self.config_file_path = None  # temp file we pass to listen.py
         self.stderr_relay_thread = None
 
+        # When the current process was started, and the latest reader
+        # activity it reported (see reader_status()).
+        self.started_at = None
+        self.latest_status = None
+
         # Handler that writes the (already-formatted) stderr lines we
         # receive from the child to a rotating file. delay=True so we don't
         # create the file until there's something to write.
@@ -213,6 +224,7 @@ class LoggerRunner:
         """Start the logger in its own subprocess, with stderr captured."""
         self.quit_flag = False
         self.failed = False
+        self.latest_status = None
 
         # If config is not runnable, don't bother starting a process.
         if not self.is_runnable():
@@ -231,13 +243,15 @@ class LoggerRunner:
                 json.dump(self.config, config_file)
 
         cmd = [sys.executable, '-m', 'logger.listener.listen',
-               '--config_file', self.config_file_path]
+               '--config_file', self.config_file_path,
+               '--status_interval', str(STATUS_INTERVAL)]
         if self.logger_log_level <= logging.DEBUG:
             cmd += ['-v', '-v']
         elif self.logger_log_level <= logging.INFO:
             cmd += ['-v']
 
         logging.info('Starting logger %s: %s', self.name, ' '.join(cmd))
+        self.started_at = time.time()
         self.process = subprocess.Popen(cmd, stderr=subprocess.PIPE,
                                         cwd=OPENRVDAS_ROOT)
 
@@ -281,7 +295,15 @@ class LoggerRunner:
     ############################
     def _handle_stderr_line(self, line):
         """Deliver one line of the child's stderr to file and/or callback;
-        if we have neither, echo it to our own stderr."""
+        if we have neither, echo it to our own stderr. A status line from
+        the logger is kept as its latest status and not delivered."""
+        if line.startswith(STATUS_PREFIX):
+            try:
+                self.latest_status = json.loads(line[len(STATUS_PREFIX):])
+                return
+            except ValueError:
+                pass  # not ours after all; deliver it like any other line
+
         if self.stderr_file_handler:
             record = logging.LogRecord(name=self.name, level=logging.INFO,
                                        pathname='', lineno=0, msg=line,
@@ -297,6 +319,19 @@ class LoggerRunner:
 
         if not self.stderr_file_handler and not self.stderr_callback:
             print(line, file=sys.stderr)
+
+    ############################
+    def reader_status(self):
+        """Return the latest reader activity the logger reported, as a dict
+        of lists with one entry per reader (see ComposedReader.status()):
+        ```
+        {'records': [1234, 0],
+         'last_received': [1712345678.9, None],
+         'eof': [False, False]}
+        ```
+        Return None if the logger hasn't reported since it was last started.
+        """
+        return self.latest_status
 
     ############################
     def is_runnable(self):
