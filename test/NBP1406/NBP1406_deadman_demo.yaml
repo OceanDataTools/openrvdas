@@ -7,25 +7,33 @@
 #             STALE/NO DATA badge (the deadman is off unless set).
 #   s330      ~8 Hz, deadman_seconds 5: blinking dot, stays OK.
 #   knud      one record every ~10 s, deadman_seconds 15: slow blink, OK.
-#   pco2      one record every ~164 s, deadman_seconds 200: OK while the
-#             simulator runs. Stop simulate:simulate_nbp for over ~200 s
-#             to see STALE, then start it again: the first record shows
-#             RESUMING, and the next one, ~164 s later, brings it back to
-#             OK, since a STALE logger is OK again only once two records
-#             arrive within its threshold. Both changes show up in the logs
-#             and state journal (logger_data_stopped / logger_data_resumed).
+#   pco2      one record every ~164 s, deadman_seconds 200: a slow sensor
+#             whose threshold covers its gaps, so it stays OK. (With a
+#             threshold shorter than its gaps it would go STALE and stay
+#             so, showing RESUMING for a while after each record: a STALE
+#             logger is OK again only once two records arrive within its
+#             threshold.)
 #   udp_gyr1  reads UDP port 6230, which nothing feeds by default:
-#             NO DATA after ~10 s. Feed it by hand to see RESUMING and then
-#             OK, then stop the feed to see STALE:
+#             NO DATA after ~11 s. It shows the whole deadman cycle, since
+#             a UDP reader just keeps waiting when nothing arrives. Feed it
+#             by hand:
 #
 #               logger/utils/simulate_data.py --udp 6230 \
 #                 --filebase test/NBP1406/data/gyr1/raw/NBP1406_gyr1
+#
+#             It shows RESUMING on the first record and OK on the next.
+#             Stop the feed to see STALE after ~11 s, and start it again to
+#             see RESUMING and then OK. Each change to and from STALE or
+#             NO DATA shows up once in the logs and state journal
+#             (logger_data_stopped / logger_data_resumed).
 #
 # gyr1, s330, knud and pco2 read the simulated serial ports created by
 #
 #   logger/utils/simulate_data.py --config test/NBP1406/simulate_NBP1406.yaml
 #
-# (the simulate:simulate_nbp supervisor task), so start it first.
+# (the simulate:simulate_nbp supervisor task), so start it first. Don't
+# stop it to make them go quiet: it removes the simulated ports, and a
+# serial logger whose port has gone crashes rather than going STALE.
 ###########################################################
 cruise:
   id: <<cruise>>
