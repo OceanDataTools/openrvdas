@@ -1301,10 +1301,18 @@ function setup_new_ui_backend {
     BACKEND_DIR=${INSTALL_ROOT}/openrvdas/web_backend
     BACKEND_VENV=${BACKEND_DIR}/.venv
 
+    # The URL users reach the web console at; the backend builds
+    # password-reset links from it. Leave out the port only when it's the
+    # scheme's default.
     if [ "$USE_SSL" == "yes" ]; then
         FRONTEND_URL="https://${HOSTNAME}"
+        _DEFAULT_PORT=443
     else
         FRONTEND_URL="http://${HOSTNAME}"
+        _DEFAULT_PORT=80
+    fi
+    if [ "$SERVER_PORT" != "$_DEFAULT_PORT" ]; then
+        FRONTEND_URL="${FRONTEND_URL}:${SERVER_PORT}"
     fi
 
     # Create .env only if it doesn't already exist
