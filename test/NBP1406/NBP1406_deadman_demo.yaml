@@ -1,0 +1,86 @@
+###########################################################
+###########################################################
+# Demo cruise definition for per-logger data activity and deadman
+# indicators (issue #765). Each logger shows a different behavior:
+#
+#   gyr1      5 Hz, no deadman_seconds: blinking activity dot, never a
+#             STALE/NO DATA badge (the deadman is off unless set).
+#   s330      ~8 Hz, deadman_seconds 5: blinking dot, stays OK.
+#   knud      one record every ~10 s, deadman_seconds 15: slow blink, OK.
+#   pco2      one record every ~164 s, deadman_seconds 60: goes STALE for
+#             ~100 s between records, then back to OK when one arrives;
+#             each change shows up in the logs and state journal
+#             (logger_data_stopped / logger_data_resumed). May start as
+#             NO DATA, depending on where the simulator is in its file.
+#   udp_gyr1  reads UDP port 6230, which nothing feeds by default:
+#             NO DATA after 10 s. Feed it by hand to see OK, then stop
+#             the feed to see STALE:
+#
+#               logger/utils/simulate_data.py --udp 6230 \
+#                 --filebase test/NBP1406/data/gyr1/raw/NBP1406_gyr1
+#
+# gyr1, s330, knud and pco2 read the simulated serial ports created by
+#
+#   logger/utils/simulate_data.py --config test/NBP1406/simulate_NBP1406.yaml
+#
+# (the simulate:simulate_nbp supervisor task), so start it first.
+###########################################################
+cruise:
+  id: <<cruise>>
+  start: '<<cruise_start>>'
+  end: '<<cruise_end>>'
+
+###########################################################
+includes:
+  - contrib/logger_templates/serial_logger_template.yaml
+  - contrib/logger_templates/udp_logger_template.yaml
+
+###########################################################
+variables:
+  cruise: NBP1406
+  cruise_start: '2019-07-01'
+  cruise_end: '2019-12-31'
+
+  udp_destination: 255.255.255.255
+  raw_udp_port: 6224
+  file_root: /var/tmp/log
+
+###########################################################
+loggers:
+  gyr1:
+    logger_template: serial_logger_template
+    variables:
+      serial_port: /tmp/tty_gyr1
+      baud_rate: 4800
+  s330:
+    logger_template: serial_logger_template
+    deadman_seconds: 5
+    variables:
+      serial_port: /tmp/tty_s330
+      baud_rate: 9600
+  knud:
+    logger_template: serial_logger_template
+    deadman_seconds: 15
+    variables:
+      serial_port: /tmp/tty_knud
+      baud_rate: 19200
+  pco2:
+    logger_template: serial_logger_template
+    deadman_seconds: 60
+    variables:
+      serial_port: /tmp/tty_pco2
+      baud_rate: 9600
+  udp_gyr1:
+    logger_template: udp_logger_template
+    deadman_seconds: 10
+    variables:
+      reader_udp_port: 6230
+
+###########################################################
+default_mode: 'off'
+
+modes:
+  'off':
+    [gyr1-off, s330-off, knud-off, pco2-off, udp_gyr1-off]
+  'on':
+    [gyr1-net, s330-net, knud-net, pco2-net, udp_gyr1-net]
