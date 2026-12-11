@@ -155,6 +155,14 @@ logging.basicConfig(format=DEFAULT_LOGGING_FORMAT)
 # in through the web server can read the cache but not write to it (#748).
 PROXIED_HEADER = 'X-OpenRVDAS-Proxied'
 
+# Fields named with this prefix (status:logger_status, status:cruise_mode and
+# the like, which logger_manager sends) describe current state: every reader
+# wants only the latest value. They're sent as often as twice a second and
+# status:logger_status grows with the number of loggers and readers, so
+# instead of keeping max_records of each, keep only the latest few.
+STATUS_FIELD_PREFIX = 'status:'
+STATUS_FIELD_MAX_RECORDS = 10
+
 
 def _request_headers(websocket):
     """Return the HTTP headers of a websocket's opening handshake."""
@@ -299,6 +307,9 @@ class RecordCache:
                     # If type(value) is *not* a list, assume it's the value
                     # itself. Add it using the default timestamp.
                     self._add_tuple(field, (record_timestamp, value))
+
+                if field.startswith(STATUS_FIELD_PREFIX):
+                    del self.data[field][:-STATUS_FIELD_MAX_RECORDS]
 
             # Is there any metadata to add? Cache whatever is in the
             # metadata.data.fields dict. Blithely overwrite whatever might
