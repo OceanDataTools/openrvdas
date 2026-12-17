@@ -64,7 +64,7 @@ def optional_f(text):
         return None
 
 
-optional_f.pattern = r'(\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?|)'
+optional_f.pattern = r'(?:\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?|)'
 
 
 def optional_g(text):
@@ -77,7 +77,7 @@ def optional_g(text):
         return None
 
 
-optional_g.pattern = r'(#VALUE!|\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?|\d*)'
+optional_g.pattern = r'(?:#VALUE!|\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?|\d*)'
 
 
 def optional_w(text):
@@ -125,7 +125,7 @@ def nmea_lat_lon(text):
         return None
 
 
-nmea_lat_lon.pattern = r'(\s*[-]?(\d+(\.\d*)?|\.\d+)?|)'
+nmea_lat_lon.pattern = r'(?:\s*[-]?(?:\d+(?:\.\d*)?|\.\d+)?|)'
 
 
 def nmea_lat_lon_dir(text):
@@ -160,7 +160,7 @@ def nmea_lat_lon_dir(text):
 
 # The value and the hemisphere are each optional, but the comma between
 # them isn't: without a fix the pair is sent as two empty fields (",").
-nmea_lat_lon_dir.pattern = r'(\s*(\d+(\.\d*)?|\.\d+)?,[NEWS]?)'
+nmea_lat_lon_dir.pattern = r'(?:\s*(?:\d+(?:\.\d*)?|\.\d+)?,[NEWS]?)'
 
 
 def not_comma(text):

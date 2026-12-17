@@ -1059,6 +1059,62 @@ winch:
 
 
 ################################################################################
+class TestCustomPatternGroups(unittest.TestCase):
+    """Custom formats must not add capturing groups to the regex parse
+    builds, or the values of the fields after them shift (#783)."""
+
+    GGA_FORMAT = ('$GPGGA,{GPSTime:f},{Lat:nlat_dir},{Lon:nlat_dir},{:d},{:d},'
+                  '{HDOP:of},{Depth:of},M,{:of},M,{:of},0001*{:x}')
+
+    def parse(self, field_pattern, record):
+        parser = RecordParser(record_format='{field_string}',
+                              field_patterns=[field_pattern])
+        return parser.parse_record(record)['fields']
+
+    def test_patterns_have_no_capturing_groups(self):
+        import re
+        from logger.utils import record_parser_formats
+        for name, value in vars(record_parser_formats).items():
+            pattern = getattr(value, 'pattern', None)
+            if callable(value) and pattern is not None:
+                with self.subTest(format=name):
+                    self.assertEqual(re.compile(pattern).groups, 0)
+
+    def test_no_fix_before_positional_fields(self):
+        """Empty coordinates followed by positional fields used to raise
+        TypeError instead of parsing."""
+        fields = self.parse('{Lat:nlat_dir},{Lon:nlat_dir},{:d},{:d}', ',,,,0,00')
+        self.assertIsNone(fields.get('Lat'))
+        self.assertIsNone(fields.get('Lon'))
+
+    def test_no_fix_gga_then_fix_gga(self):
+        no_fix = self.parse(
+            self.GGA_FORMAT,
+            '$GPGGA,143913.696,,,,,0,00,0.3,-1001.561,M,0.0,M,0.0,0001*67')
+        self.assertIsNone(no_fix.get('Lat'))
+        self.assertIsNone(no_fix.get('Lon'))
+        self.assertEqual(no_fix['HDOP'], 0.3)
+        self.assertEqual(no_fix['Depth'], -1001.561)
+
+        fix = self.parse(
+            self.GGA_FORMAT,
+            '$GPGGA,143914.696,4124.8963,N,08151.6838,W,1,08,0.9,-1001.6,M,0.0,M,0.0,0001*67')
+        self.assertAlmostEqual(fix['Lat'], 41.41494, places=5)
+        self.assertAlmostEqual(fix['Lon'], -81.86140, places=5)
+        self.assertEqual(fix['HDOP'], 0.9)
+        self.assertEqual(fix['Depth'], -1001.6)
+
+    def test_optional_formats_before_positional_fields(self):
+        for fmt, text, expected in (('of', '', None), ('of', '1.5e3', 1500.0),
+                                    ('og', '#VALUE!', None), ('og', '2.5', 2.5),
+                                    ('nlat', '', None)):
+            with self.subTest(format=fmt, text=text):
+                fields = self.parse('{Value:%s},{:d},{Count:d}' % fmt, f'{text},7,9')
+                self.assertEqual(fields.get('Value'), expected)
+                self.assertEqual(fields['Count'], 9)
+
+
+################################################################################
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
