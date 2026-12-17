@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 
+import json
 import logging
+import sys
+import threading
 import time
 
 
 from logger.readers.composed_reader import ComposedReader  # noqa: E402
 from logger.writers.composed_writer import ComposedWriter  # noqa: E402
+
+# Prefix of the status lines a Listener writes to stderr when status_interval
+# is set. LoggerRunner recognizes lines that start with it, takes the JSON that
+# follows as the logger's reader activity, and keeps them out of the logger's
+# stderr file and the data server.
+STATUS_PREFIX = '@@STATUS '
 
 
 ################################################################################
@@ -21,7 +30,8 @@ class Listener:
     ############################
 
     def __init__(self, readers=None, transforms=None, writers=None,
-                 stderr_writers=None, host_id='', interval=0, name=None):
+                 stderr_writers=None, host_id='', interval=0, name=None,
+                 status_interval=None):
         """listener = Listener(readers, transforms=[], writers=[],
                             interval=0)
 
@@ -40,6 +50,13 @@ class Listener:
         interval       How long to sleep before reading sequential records
 
         name           Optional human-readable short name to be used in displays
+
+        status_interval  If set, while run() is running, write a status line
+                       to stderr every status_interval seconds:
+                       '@@STATUS ' followed by the JSON of
+                       ComposedReader.status(). LoggerRunner sets this (via
+                       listen.py --status_interval) to learn whether the
+                       logger is receiving data.
 
         Sample use:
 
@@ -70,8 +87,10 @@ class Listener:
         self.interval = interval
         self.name = name or 'Unnamed listener'
         self.last_read = 0
+        self.status_interval = status_interval
 
         self.quit_signalled = False
+        self.run_finished = threading.Event()
 
     ############################
     def quit(self):
@@ -94,6 +113,12 @@ class Listener:
         if not self.reader.readers and not self.writer.writers:
             logging.info('No readers or writers defined - exiting.')
             return
+
+        self.run_finished.clear()
+        if self.status_interval:
+            threading.Thread(name=self.name + '_status',
+                             target=self._write_status_loop,
+                             daemon=True).start()
 
         try:
             while not self.quit_signalled:
@@ -123,3 +148,18 @@ class Listener:
         except Exception:
             logging.exception('Listener %s received exception:', self.name)
             raise
+        finally:
+            self.run_finished.set()
+
+    ############################
+    def _write_status_loop(self):
+        """Write a status line to stderr every status_interval seconds until
+        run() exits. Each line is written with a single write() so it isn't
+        interleaved with log messages from other threads."""
+        while not self.run_finished.wait(self.status_interval):
+            line = STATUS_PREFIX + json.dumps(self.reader.status()) + '\n'
+            try:
+                sys.stderr.write(line)
+                sys.stderr.flush()
+            except (OSError, ValueError):
+                return  # stderr closed; nobody is listening

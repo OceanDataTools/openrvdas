@@ -1,0 +1,96 @@
+###########################################################
+###########################################################
+# Demo cruise definition for per-logger data activity and deadman
+# indicators (issue #765). Each logger shows a different behavior:
+#
+#   gyr1      5 Hz, no deadman_seconds: blinking activity dot, never a
+#             STALE/NO DATA badge (the deadman is off unless set).
+#   s330      ~8 Hz, deadman_seconds 5: blinking dot, stays OK.
+#   knud      one record every ~10 s, deadman_seconds 15: slow blink, OK.
+#   pco2      one record every ~164 s, deadman_seconds 200: a slow sensor
+#             whose threshold covers its gaps, so it stays OK. (With a
+#             threshold shorter than its gaps it would go STALE and stay
+#             so, showing RESUMING for a while after each record: a STALE
+#             logger is OK again only once two records arrive within its
+#             threshold.)
+#   udp_gyr1  reads UDP port 6230, which nothing feeds by default:
+#             NO DATA after ~11 s. It shows the whole deadman cycle, since
+#             a UDP reader just keeps waiting when nothing arrives. Feed it
+#             by hand:
+#
+#               logger/utils/simulate_data.py --udp 6230 \
+#                 --filebase test/NBP1406/data/gyr1/raw/NBP1406_gyr1
+#
+#             It shows RESUMING on the first record and OK on the next.
+#             Stop the feed to see STALE after ~11 s, and start it again to
+#             see RESUMING and then OK. Each change to and from STALE or
+#             NO DATA shows up once in the logs and state journal
+#             (logger_data_stopped / logger_data_resumed).
+#
+# gyr1, s330, knud and pco2 read the simulated serial ports created by
+#
+#   logger/utils/simulate_data.py --config test/NBP1406/simulate_NBP1406.yaml
+#
+# (the simulate:simulate_nbp supervisor task), so start it first. Don't
+# stop it to make them go quiet: it removes the simulated ports, and a
+# serial logger whose port has gone crashes rather than going STALE.
+###########################################################
+cruise:
+  id: <<cruise>>
+  start: '<<cruise_start>>'
+  end: '<<cruise_end>>'
+
+###########################################################
+includes:
+  - contrib/logger_templates/serial_logger_template.yaml
+  - contrib/logger_templates/udp_logger_template.yaml
+
+###########################################################
+variables:
+  cruise: NBP1406
+  cruise_start: '2019-07-01'
+  cruise_end: '2019-12-31'
+
+  udp_destination: 255.255.255.255
+  raw_udp_port: 6224
+  file_root: /var/tmp/log
+
+###########################################################
+loggers:
+  gyr1:
+    logger_template: serial_logger_template
+    variables:
+      serial_port: /tmp/tty_gyr1
+      baud_rate: 4800
+  s330:
+    logger_template: serial_logger_template
+    deadman_seconds: 5
+    variables:
+      serial_port: /tmp/tty_s330
+      baud_rate: 9600
+  knud:
+    logger_template: serial_logger_template
+    deadman_seconds: 15
+    variables:
+      serial_port: /tmp/tty_knud
+      baud_rate: 19200
+  pco2:
+    logger_template: serial_logger_template
+    deadman_seconds: 200
+    variables:
+      serial_port: /tmp/tty_pco2
+      baud_rate: 9600
+  udp_gyr1:
+    logger_template: udp_logger_template
+    deadman_seconds: 10
+    variables:
+      reader_udp_port: 6230
+
+###########################################################
+default_mode: 'off'
+
+modes:
+  'off':
+    [gyr1-off, s330-off, knud-off, pco2-off, udp_gyr1-off]
+  'on':
+    [gyr1-net, s330-net, knud-net, pco2-net, udp_gyr1-net]

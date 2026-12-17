@@ -279,7 +279,22 @@ those two lines.
 
 `web_backend` requires **Python ≥ 3.11** (stdlib `tomllib`), the same floor as
 the core package since #716, so the installer builds both venvs with one
-interpreter. Node must be **≥ 22.13.0** for vite/vitest/jsdom (#633).
+interpreter. Node must be **≥ 22.13.0** for vite/vitest/jsdom (#633). The
+frontend's `engines` says ≥ 22.22.1 since v2.0.0, but only test and lint tools
+(jsdom, lint-staged) need that; `npm run build`, which is all the installer
+runs, works on 22.13 with an engine warning.
+
+**The main venv also imports backend code.** `logger_manager --database
+fastapi` loads `web_backend/async_fastapi_server_api.py`, which needs FastAPI,
+SQLAlchemy, aiosqlite, greenlet and pydantic-settings in the *main* venv. The
+installer takes their version ranges from `web_backend/requirements.txt`
+(#769), so a submodule bump moves both venvs together; it stops if one of the
+five is missing from that file.
+
+**Backend settings that follow the installer's answers** are rewritten on every
+run, not merged only when missing: `EXPOSE_API_DOCS` (the docs question) and
+`COOKIE_SECURE` (false without SSL). Without SSL, a `Secure` login cookie is
+dropped by the browser and every page reload logs the user out (#769).
 
 ---
 

@@ -13,6 +13,7 @@ import warnings
 import websockets
 
 from server.cached_data_server import CachedDataServer, _WEBSOCKETS_HAS_HTTP11  # noqa: E402
+from server.cached_data_server import RecordCache, STATUS_FIELD_MAX_RECORDS  # noqa: E402
 
 # Django 3 doesn't play nicely when mixing sync and async, so when we
 # try to run the Django 'manage.py test' command, it gets unhappy
@@ -498,6 +499,30 @@ class TestCachedDataServer(unittest.TestCase):
         self.assertTrue(all(address in ('127.0.0.1', '::1') for address in addresses),
                         addresses)
         time.sleep(1)
+
+
+class TestStatusFieldRetention(unittest.TestCase):
+    """status:* fields keep only their latest few values; others keep
+    everything until cleanup() trims them."""
+
+    def test_status_fields_trimmed_on_arrival(self):
+        cache = RecordCache()
+        count = STATUS_FIELD_MAX_RECORDS * 3
+        for i in range(count):
+            cache.cache_record({'timestamp': 1000 + i,
+                                'fields': {'status:logger_status': {'n': i},
+                                           'S330Speed': i}})
+        status = cache.data['status:logger_status']
+        self.assertEqual(len(status), STATUS_FIELD_MAX_RECORDS)
+        self.assertEqual(status[-1], (1000 + count - 1, {'n': count - 1}))
+        self.assertEqual(len(cache.data['S330Speed']), count)
+
+    def test_list_of_status_values_trimmed(self):
+        cache = RecordCache()
+        values = [(1000 + i, i) for i in range(STATUS_FIELD_MAX_RECORDS + 5)]
+        cache.cache_record({'fields': {'status:file_update': values}})
+        self.assertEqual(cache.data['status:file_update'],
+                         values[-STATUS_FIELD_MAX_RECORDS:])
 
 
 ############################

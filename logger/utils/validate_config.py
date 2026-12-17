@@ -594,6 +594,18 @@ class ConfigValidator:
                 self.errors.append(ValidationError(
                     f"Cruise definition can't be loaded: {problem}"))
             return
+        # deadman_seconds that only has its value after expansion: from a
+        # template variable, or from the logger template itself.
+        raw_loggers = data.get('loggers') if isinstance(data.get('loggers'), dict) else {}
+        expanded_loggers = expanded.get('loggers')
+        for logger_name, logger_def in (expanded_loggers.items()
+                                        if isinstance(expanded_loggers, dict) else []):
+            raw_def = raw_loggers.get(logger_name)
+            raw_value = raw_def.get('deadman_seconds') if isinstance(raw_def, dict) else None
+            if isinstance(logger_def, dict) and 'deadman_seconds' in logger_def \
+               and (raw_value is None or self._is_variable(raw_value)):
+                self._check_deadman_seconds(logger_name, logger_def['deadman_seconds'])
+
         configs = expanded.get('configs') or {}
         if not isinstance(configs, dict):
             return
@@ -609,6 +621,19 @@ class ConfigValidator:
                     path=path))
                 continue  # building it would only fail on the same thing
             self._build_transforms(config, path, skip_variables=False)
+
+    @staticmethod
+    def _is_variable(value) -> bool:
+        """Whether value is (or holds) a <<template variable>>."""
+        return isinstance(value, str) and '<<' in value
+
+    def _check_deadman_seconds(self, logger_name: str, value):
+        """Report an error unless a logger's deadman_seconds is a positive
+        number of seconds."""
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            self.errors.append(ValidationError(
+                f"'deadman_seconds' must be a positive number of seconds, not {value!r}",
+                path=f"loggers.{logger_name}.deadman_seconds"))
 
     def _validate_cruise_definition(self, data: Dict):
         """Validate a cruise definition file."""
@@ -662,6 +687,14 @@ class ConfigValidator:
                     "Logger definition must be a dictionary",
                     path=f"loggers.{logger_name}"))
                 continue
+
+            # Optional deadman_seconds: how long the logger may go without
+            # data before the logger manager reports it as stale. A template
+            # variable such as <<deadman|30>>, or a value that comes from a
+            # logger template, is checked once the definition is expanded.
+            if 'deadman_seconds' in logger_def \
+               and not self._is_variable(logger_def['deadman_seconds']):
+                self._check_deadman_seconds(logger_name, logger_def['deadman_seconds'])
 
             # Logger must have configs or logger_template
             has_configs = 'configs' in logger_def
