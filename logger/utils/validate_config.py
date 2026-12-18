@@ -629,8 +629,13 @@ class ConfigValidator:
 
     def _check_deadman_seconds(self, logger_name: str, value):
         """Report an error unless a logger's deadman_seconds is a positive
-        number of seconds."""
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        number of seconds. None (an empty 'deadman_seconds:') counts as
+        not set: logger_manager then uses its default. Testing value > 0,
+        rather than value <= 0, also rejects .nan, which would turn the
+        check off."""
+        if value is None:
+            return
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
             self.errors.append(ValidationError(
                 f"'deadman_seconds' must be a positive number of seconds, not {value!r}",
                 path=f"loggers.{logger_name}.deadman_seconds"))
