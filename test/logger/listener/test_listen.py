@@ -56,16 +56,39 @@ class TestListenFromConfig(unittest.TestCase):
         self.assertEqual(listener.name, 'demo')
 
     ############################
-    def test_deprecated_and_unknown_keys_tolerated(self):
-        # The deprecated 'check_format' (and any unknown top-level key) must
-        # be dropped with a warning rather than crashing the constructor.
-        cfg = self._config(check_format=False, bogus_key=1, name='demo')
+    def test_deprecated_key_tolerated(self):
+        # The deprecated 'check_format' must be dropped with a warning
+        # rather than crashing the constructor.
+        cfg = self._config(check_format=False, name='demo')
         with self.assertLogs(level=logging.WARNING) as logs:
             listener = ListenerFromLoggerConfig(cfg)
         self.assertEqual(listener.name, 'demo')
-        joined = ' '.join(logs.output)
-        self.assertIn('check_format', joined)
-        self.assertIn('bogus_key', joined)
+        self.assertIn('check_format', ' '.join(logs.output))
+
+    ############################
+    def test_unknown_key_is_an_error(self):
+        # Any other unknown top-level key, e.g. a typo like 'writer' or
+        # 'transfroms', must fail at startup rather than be dropped, leaving
+        # a logger that runs and silently skips a stage (#788).
+        for key in ('writer', 'transfroms', 'bogus_key'):
+            with self.subTest(key=key):
+                cfg = self._config(name='demo')
+                cfg[key] = {'class': 'TextFileWriter'}
+                with self.assertRaisesRegex(
+                        ValueError, 'Config for demo: unknown key "%s"; valid keys '
+                        'are host_id, interval, name, readers, ' % key):
+                    ListenerFromLoggerConfig(cfg)
+
+    ############################
+    def test_unknown_key_refused_before_building(self):
+        # Nothing is built (no ports opened, no files created) for a config
+        # that is going to be refused.
+        cfg = self._config(name='demo', writer={'class': 'TextFileWriter'})
+        with mock.patch.object(ListenerFromLoggerConfig,
+                               '_class_kwargs_from_config') as build:
+            with self.assertRaises(ValueError):
+                ListenerFromLoggerConfig(cfg)
+        build.assert_not_called()
 
     ############################
     def test_config_dict_not_mutated(self):
