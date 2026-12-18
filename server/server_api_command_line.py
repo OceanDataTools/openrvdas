@@ -382,7 +382,7 @@ if __name__ == '__main__':
         from server.sqlite_server_api import SQLiteServerAPI
         api = SQLiteServerAPI()
     elif args.database == 'fastapi':
-        from web_backend.fastapi_server_api import FastAPIServerAPI
+        from server.fastapi_server_api import FastAPIServerAPI
         api = FastAPIServerAPI()
     else:
         raise ValueError('Illegal arg for --database: "%s"' % args.database)
