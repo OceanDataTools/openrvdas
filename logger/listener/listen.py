@@ -56,6 +56,12 @@ from logger.utils import read_config, timestamp, nmea_parser, record_parser
 from logger.utils.stderr_logging import StdErrLoggingHandler, STDERR_FORMATTER
 from logger.listener.listener import Listener
 
+# The top-level config keys ListenerFromLoggerConfig accepts: the Listener's
+# arguments. Any other key is refused, except the deprecated ones, which are
+# no longer used and are dropped with a warning.
+CONFIG_KEYS = set(inspect.signature(Listener.__init__).parameters) - {'self'}
+DEPRECATED_CONFIG_KEYS = {'check_format'}
+
 
 ################################################################################
 class ListenerFromLoggerConfig(Listener):
@@ -73,15 +79,18 @@ class ListenerFromLoggerConfig(Listener):
         # Work on a shallow copy so we never mutate the caller's config dict.
         config = dict(config)
 
-        # A top-level 'reader', 'transform' or 'writer' is a typo for the
-        # plural. Dropped with the unknown keys below, it would leave a
-        # logger that runs and silently reads or writes nothing (#788).
-        # (The singular forms are fine inside a component's kwargs, e.g.
-        # TimeoutWriter's 'writer'.)
-        for key in ('reader', 'transform', 'writer'):
-            if key in config:
-                raise ValueError('Config for %s: top-level "%s" should be "%ss"'
-                                 % (config.get('name', 'unknown logger'), key, key))
+        # Refuse top-level keys the Listener doesn't accept, before building
+        # anything. Ignoring one would let a typo ('writer', 'transfroms')
+        # leave a logger that runs and silently skips a stage (#788). Only
+        # the deprecated keys are dropped, with a warning.
+        for key in [k for k in config if k not in CONFIG_KEYS]:
+            if key in DEPRECATED_CONFIG_KEYS:
+                logging.warning('Ignoring deprecated config key "%s"', key)
+                del config[key]
+            else:
+                raise ValueError('Config for %s: unknown key "%s"; valid keys are %s'
+                                 % (config.get('name', 'unknown logger'), key,
+                                    ', '.join(sorted(CONFIG_KEYS))))
 
         # Handle 'stderr_writers' at the top level only: instantiate the
         # specified writers and route this logger's stderr to them. We pop it
@@ -101,15 +110,6 @@ class ListenerFromLoggerConfig(Listener):
         except ValueError as e:
             config_name = config.get('name', 'unknown logger')
             raise ValueError('Config for %s: %s' % (config_name, e))
-
-        # Drop any top-level keys the Listener constructor doesn't accept
-        # (e.g. the deprecated 'check_format'), warning rather than crashing.
-        # Listener has an explicit signature with no **kwargs, so an unknown
-        # key would otherwise raise TypeError.
-        valid_keys = set(inspect.signature(Listener.__init__).parameters) - {'self'}
-        for key in [k for k in kwargs if k not in valid_keys]:
-            logging.warning('Ignoring unknown/deprecated config key "%s"', key)
-            del kwargs[key]
 
         super().__init__(**kwargs)
 

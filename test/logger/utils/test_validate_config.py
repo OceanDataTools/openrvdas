@@ -259,6 +259,31 @@ writers: {class: TextFileWriter}
 """
 
 
+TYPO_CRUISE = """
+cruise: {id: TEST}
+default_mode: 'off'
+logger_templates:
+  probe_template:
+    configs:
+      'off': {}
+      'on':
+        readers: {class: UDPReader, kwargs: {port: 6224}}
+        transfroms: [{class: TimestampTransform}]
+        writers: {class: TextFileWriter}
+loggers:
+  probe: {logger_template: probe_template}
+  plain: {configs: [plain->off, plain->on]}
+configs:
+  plain->off: {}
+  plain->on:
+    readers: {class: UDPReader, kwargs: {port: 6225}}
+    writer: {class: TextFileWriter}
+modes:
+  'off': {probe: probe-off, plain: plain->off}
+  'on': {probe: probe-on, plain: plain->on}
+"""
+
+
 class TestComponentModules(unittest.TestCase):
     """Components that name a 'module' aren't reported as unknown (#704)."""
 
@@ -282,14 +307,38 @@ class TestComponentModules(unittest.TestCase):
         self.assertEqual(self.validate('module: local.my_ship.modules.my_transform'),
                          (True, []))
 
-    def test_singular_writer_is_an_error(self):
-        """'writer' for 'writers' is a typo the listener refuses (#788)."""
-        path = os.path.join(self.temp_dir.name, 'config.yaml')
+    def validate_text(self, text, name='config.yaml'):
+        path = os.path.join(self.temp_dir.name, name)
         with open(path, 'w') as f:
-            f.write(MODULE_CONFIG.replace('<<module>>', '').replace('writers:', 'writer:'))
+            f.write(text)
         is_valid, errors = ConfigValidator().validate_file(path)
+        return is_valid, [str(e) for e in errors]
+
+    def test_unknown_key_is_an_error(self):
+        """A key the listener refuses, e.g. 'writer' for 'writers' (#788)."""
+        is_valid, errors = self.validate_text(
+            MODULE_CONFIG.replace('<<module>>', '').replace('writers:', 'writer:'))
         self.assertFalse(is_valid)
-        self.assertIn("[ERROR] 'writer' should be 'writers'", [str(e) for e in errors])
+        self.assertIn("[ERROR] unknown key 'writer'; valid keys are host_id, "
+                      "interval, name, readers, stderr_writers, transforms, writers",
+                      errors)
+
+    def test_unknown_key_in_a_cruise_definition(self):
+        """Found in a config built from a logger template, which is only
+        checked once the definition is expanded, and in a top-level config,
+        which is checked before - and reported once each."""
+        is_valid, errors = self.validate_text(TYPO_CRUISE, name='cruise.yaml')
+        self.assertFalse(is_valid)
+        self.assertEqual(
+            sorted(e.split(';')[0] for e in errors if 'unknown key' in e),
+            ["[ERROR] configs.plain->on: unknown key 'writer'",
+             "[ERROR] configs.probe-on: unknown key 'transfroms'"])
+
+    def test_deprecated_key_is_a_warning(self):
+        is_valid, errors = self.validate_text(
+            MODULE_CONFIG.replace('<<module>>', '') + 'check_format: false\n')
+        self.assertTrue(is_valid)
+        self.assertIn("[WARNING] 'check_format' is deprecated and ignored", errors)
 
     def test_module_not_a_path(self):
         for module_line in ('module: 42', "module: ''", 'module: [a, b]'):

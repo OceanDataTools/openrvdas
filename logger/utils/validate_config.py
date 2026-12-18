@@ -105,6 +105,9 @@ class ConfigValidator:
     def __init__(self, verbose: bool = False):
         self.verbose = verbose
         self.errors: List[ValidationError] = []
+        # Names of a cruise definition's configs whose keys have been checked
+        # before expansion, so the expanded check doesn't report them again
+        self.keys_checked: set = set()
 
     def validate_file(self, file_path: str) -> Tuple[bool, List[ValidationError]]:
         """
@@ -114,6 +117,7 @@ class ConfigValidator:
             Tuple of (is_valid, list of errors/warnings)
         """
         self.errors = []
+        self.keys_checked = set()
 
         # Check file exists
         if not os.path.isfile(file_path):
@@ -351,12 +355,7 @@ class ConfigValidator:
         if not config:
             return
 
-        # A singular key is a typo for the plural; the listener refuses it
-        for key in ('reader', 'transform', 'writer'):
-            if key in config:
-                self.errors.append(ValidationError(
-                    f"'{key}' should be '{key}s'",
-                    path=path))
+        self._check_config_keys(config, path)
 
         # Should have readers and writers
         has_readers = 'readers' in config
@@ -395,6 +394,22 @@ class ConfigValidator:
         if has_writers:
             self._validate_components(config['writers'], 'writer',
                                       f"{path}.writers" if path else "writers")
+
+    def _check_config_keys(self, config: Dict, path: str):
+        """Report top-level config keys the listener refuses, e.g. a
+        'writer' typo (#788), and deprecated ones it ignores. 'config_template'
+        and 'variables' are expanded away before a listener sees the config."""
+        from logger.listener.listen import CONFIG_KEYS, DEPRECATED_CONFIG_KEYS
+        for key in config:
+            if key in CONFIG_KEYS or key in ('config_template', 'variables'):
+                continue
+            if key in DEPRECATED_CONFIG_KEYS:
+                self.errors.append(ValidationError(
+                    f"'{key}' is deprecated and ignored", path=path, severity="warning"))
+            else:
+                self.errors.append(ValidationError(
+                    f"unknown key '{key}'; valid keys are "
+                    f"{', '.join(sorted(CONFIG_KEYS))}", path=path))
 
     def _validate_components(self, components: Any, component_type: str, path: str):
         """Validate reader/transform/writer components."""
@@ -606,6 +621,9 @@ class ConfigValidator:
             return
         for config_name, config in configs.items():
             path = f"configs.{config_name}"
+            # Configs from templates weren't checked before expansion
+            if isinstance(config, dict) and config_name not in self.keys_checked:
+                self._check_config_keys(config, path)
             # A variable left after expansion was misspelled, or never given
             # a value: the logger would run with the literal "<<name>>".
             unexpanded = sorted(set(read_config.find_unmatched_variables(config)))
@@ -710,6 +728,7 @@ class ConfigValidator:
                         if isinstance(config_def, dict) and 'config_template' not in config_def:
                             self._validate_single_logger_config(
                                 config_def, f"loggers.{logger_name}.configs.{config_key}")
+                            self.keys_checked.add(full_name)
 
         # Check for configs declared but not defined (skip if using templates)
         if not uses_templates:
@@ -733,6 +752,7 @@ class ConfigValidator:
             if isinstance(config_def, dict):
                 self._validate_single_logger_config(
                     config_def, f"configs.{config_name}")
+                self.keys_checked.add(config_name)
 
         # Check modes if present
         if 'modes' in data:
