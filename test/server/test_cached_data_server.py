@@ -287,6 +287,54 @@ class TestCachedDataServer(unittest.TestCase):
         time.sleep(1)
 
     ############################
+    def test_back_records_and_seconds(self):
+        """A subscription's first reply holds the records from the last
+        'seconds' seconds, and at least the last 'back_records' of them,
+        including when that reaches the oldest cached record (#787)."""
+        WEBSOCKET_PORT = 8775
+        cds = CachedDataServer(port=WEBSOCKET_PORT)
+        now = time.time()
+        for age in (40, 30, 20, 2, 1):
+            cds.cache_record({'timestamp': now - age, 'fields': {'f': age}})
+
+        async def first_reply(spec):
+            async with websockets.connect('ws://localhost:%d' % WEBSOCKET_PORT) as ws:
+                await ws.send(json.dumps({'type': 'subscribe', 'interval': 0.2,
+                                          'fields': {'f': spec}}))
+                await ws.recv()
+                await ws.send(json.dumps({'type': 'ready'}))
+                data = json.loads(await ws.recv())['data']
+                return [value for ts, value in data.get('f', [])]
+
+        async def run_test():
+            await asyncio.sleep(0.1)
+            cases = [
+                # The window alone
+                ({'seconds': 10}, [2, 1]),
+                ({'seconds': 25}, [20, 2, 1]),
+                # back_records reaches further back than the window...
+                ({'seconds': 10, 'back_records': 3}, [20, 2, 1]),
+                # ...to the oldest record, and no further
+                ({'seconds': 10, 'back_records': 5}, [40, 30, 20, 2, 1]),
+                ({'seconds': 10, 'back_records': 9}, [40, 30, 20, 2, 1]),
+                # The window is wider than back_records asks for
+                ({'seconds': 25, 'back_records': 1}, [20, 2, 1]),
+                # Exactly back_records when the window holds none
+                ({'seconds': 0.5, 'back_records': 4}, [30, 20, 2, 1]),
+                # seconds 0 sends back_records, if any; -1 the latest
+                ({'seconds': 0}, []),
+                ({'seconds': 0, 'back_records': 2}, [2, 1]),
+                ({'seconds': -1}, [1]),
+                ({'seconds': -1, 'back_records': 3}, [20, 2, 1]),
+            ]
+            for spec, expected in cases:
+                with self.subTest(spec=spec):
+                    self.assertEqual(await first_reply(spec), expected)
+
+        asyncio.new_event_loop().run_until_complete(run_test())
+        time.sleep(1)
+
+    ############################
     def test_cache_list_values(self):
         """A list-valued field caches each element: (timestamp, value) pairs
         as given, and bare values with the record's timestamp (#795)."""
