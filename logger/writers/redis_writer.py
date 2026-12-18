@@ -2,8 +2,8 @@
 
 import logging
 
-# Don't barf if they don't have redis installed. Only complain if
-# they actually try to use it, below
+# redis is an optional package (the 'redis' extra). Don't fail on import
+# if it's missing; only complain if RedisWriter is actually used (#803).
 try:
     import redis
     REDIS_ENABLED = True
@@ -11,13 +11,20 @@ except ModuleNotFoundError:
     REDIS_ENABLED = False
 
 from logger.writers.writer import Writer  # noqa: E402
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
 DEFAULT_HOST = 'localhost'
 DEFAULT_PORT = '6379'
 
 
 class RedisWriter(Writer):
-    """Write to redis server pubsub channel."""
+    """Write to redis server pubsub channel.
+
+    Requires the optional package redis: pip install -e '.[redis]'
+    """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if REDIS_ENABLED else missing_package_message(
+        'RedisWriter', 'redis', 'redis')
 
     def __init__(self, channel, password=None, **kwargs):
         """
@@ -28,9 +35,8 @@ class RedisWriter(Writer):
         """
         super().__init__(**kwargs)  # processes 'quiet' and type hints
 
-        if not REDIS_ENABLED:
-            raise ModuleNotFoundError('RedisReader(): Redis is not installed. Please '
-                                      'try "pip3 install redis" prior to use.')
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
         self.channel = channel
         self.hostname = DEFAULT_HOST
         self.port = DEFAULT_PORT

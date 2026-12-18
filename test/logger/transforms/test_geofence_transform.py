@@ -105,7 +105,7 @@ SECONDS_RESULT = [
 ]
 @unittest.skipUnless(GEOFENCE_ENABLED,
                      'geopandas/shapely not installed; '
-                     "run: pip install '.[geofence]'")
+                     "run: pip install -e '.[geofence]'")
 class TestGeofenceTransform(unittest.TestCase):
     ############################
     @classmethod

@@ -65,7 +65,7 @@ class ConfigValidator:
     # Known reader, transform, and writer classes
     KNOWN_READERS = {
         'CachedDataReader', 'ComposedReader', 'DatabaseReader', 'HttpReader',
-        'LogfileReader', 'ModbusReader', 'ModbusSerialReader', 'MQTTReader',
+        'LogfileReader', 'ModBusTCPReader', 'ModBusSerialReader', 'MQTTReader',
         'NetworkReader', 'PolledSerialReader', 'RedisReader', 'SealogReader',
         'SerialReader', 'SocketReader', 'TCPReader', 'TextFileReader',
         'TimeoutReader', 'UDPReader'
@@ -108,6 +108,8 @@ class ConfigValidator:
         # Names of a cruise definition's configs whose keys have been checked
         # before expansion, so the expanded check doesn't report them again
         self.keys_checked: set = set()
+        # Classes already reported as needing a missing optional package
+        self.missing_packages_reported: set = set()
 
     def validate_file(self, file_path: str) -> Tuple[bool, List[ValidationError]]:
         """
@@ -118,6 +120,7 @@ class ConfigValidator:
         """
         self.errors = []
         self.keys_checked = set()
+        self.missing_packages_reported = set()
 
         # Check file exists
         if not os.path.isfile(file_path):
@@ -509,14 +512,54 @@ class ConfigValidator:
                     f"{class_name} would fail when the logger starts: {e}",
                     path=comp_path))
 
+    def _check_optional_packages(self, config: Any, path: str):
+        """Warn about a component, at any depth of a config, whose class
+        needs an optional package that isn't installed here (#803): the
+        logger would fail when it starts. Only a warning, since the logger
+        may run on another machine. Reported once per class. Only built-in
+        classes are checked: importing a module under local/ or contrib/
+        would run its code."""
+        if isinstance(config, list):
+            for i, item in enumerate(config):
+                self._check_optional_packages(item, f"{path}[{i}]")
+            return
+        if not isinstance(config, dict):
+            return
+        class_name = config.get('class')
+        if isinstance(class_name, str) and class_name not in self.missing_packages_reported:
+            missing = getattr(self._builtin_class(class_name, config.get('module')),
+                              'MISSING_PACKAGE', None)
+            if missing:
+                self.missing_packages_reported.add(class_name)
+                self.errors.append(ValidationError(missing, path=path, severity="warning"))
+        for key, value in config.items():
+            if isinstance(value, (dict, list)):
+                self._check_optional_packages(value, f"{path}.{key}" if path else key)
+
+    @staticmethod
+    def _builtin_class(class_name: str, module_name: Any):
+        """The built-in reader, transform or writer class a config names, or
+        None if it isn't one."""
+        if module_name is None:
+            from logger.listener import listen  # imports all built-in classes
+            return getattr(listen, class_name, None)
+        if isinstance(module_name, str) and module_name.startswith('logger.'):
+            try:
+                return getattr(importlib.import_module(module_name), class_name, None)
+            except Exception:  # noqa: BLE001 - not ours to report here
+                return None
+        return None
+
     def _build_logger_config_transforms(self, data: Dict):
         """Build the transforms of a logger config file - a single config or
-        a dict of named configs."""
+        a dict of named configs - and check its optional packages."""
         if 'readers' in data or 'writers' in data:
             self._build_transforms(data, "", skip_variables=True)
+            self._check_optional_packages(data, "")
         else:
             for config_name, config in data.items():
                 self._build_transforms(config, config_name, skip_variables=True)
+                self._check_optional_packages(config, config_name)
 
     @staticmethod
     def _missing_includes(data: Dict) -> List[str]:
@@ -624,6 +667,7 @@ class ConfigValidator:
             # Configs from templates weren't checked before expansion
             if isinstance(config, dict) and config_name not in self.keys_checked:
                 self._check_config_keys(config, path)
+            self._check_optional_packages(config, path)
             # A variable left after expansion was misspelled, or never given
             # a value: the logger would run with the literal "<<name>>".
             unexpanded = sorted(set(read_config.find_unmatched_variables(config)))

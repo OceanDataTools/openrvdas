@@ -4,15 +4,12 @@ Reader to 1wire bus-based sensors.
 
 https://pypi.org/project/pi1wire/
 
-pip install pi1wire
-
-Prior to being used, system must be prepared as described below (based on
-information from: https://pypi.org/project/adafruit-circuitpython-bme680/)
+Prior to being used, system must be prepared as described below.
 
 1. Enable 1wire (and maybe serial and remote GPIO?) on board using raspi-config
 
-2. Install 1Wire library
-       pip2 install pi1wire
+2. Install 1Wire library, with the OpenRVDAS virtual environment active
+       pip install pi1wire
 
 Then a typical use would be:
 
@@ -60,6 +57,7 @@ def c_to_f(c):
 ################################################################################
 class OneWireReader():
     """
+    Requires the package pi1wire: pip install pi1wire
     ```
     Read 1Wire sensors
     ```

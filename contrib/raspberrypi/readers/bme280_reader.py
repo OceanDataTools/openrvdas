@@ -10,8 +10,8 @@ information from: https://pypi.org/project/adafruit-circuitpython-bme680/)
 2. Allow non-superusers to access i2c
        sudo chmod 666 /dev/i2c-*
 
-3. Install BME280 library
-       pip3 install adafruit-circuitpython-bme280
+3. Install BME280 library, with the OpenRVDAS virtual environment active
+       pip install adafruit-circuitpython-bme280
 
 Then a typical use would be:
 
@@ -66,6 +66,7 @@ def hpa_to_in(hpa):
 ################################################################################
 class BME280Reader():
     """
+    Requires the package adafruit-circuitpython-bme280: pip install adafruit-circuitpython-bme280
     ```
     Read temperature, pressure, humidity and volatile gas concentraions
     from Adafruit BME280 boards.

@@ -184,19 +184,31 @@ to make Django optional broke headless installs and #597 put it back.
 
 Extras: **`web`** (`uwsgi` only — the one web dependency needing a C compiler;
 installed when `UI_TYPE == django`), **`geofence`** (`geopandas`, `shapely`),
-**`google`**, **`mysql`**, **`redis`**, **`mqtt`** (`paho-mqtt`), **`dev`**.
+**`google`**, **`mysql`**, **`redis`**, **`mqtt`** (`paho-mqtt`), **`modbus`**
+(`pymodbus`, for `ModBusSerialReader`; the TCP reader's `pyModbusTCP` is core),
+**`dev`**.
 
-`GeofenceTransform` guards its imports and raises an `ImportError` naming the
-exact install command.
+A class that needs an optional package imports it in a `try/except` and sets a
+`MISSING_PACKAGE` class attribute: `None` when the package is installed, or a
+message from `logger/utils/optional_package.py` naming the class, the package
+and the install command. The constructor raises `ModuleNotFoundError` with that
+message, and `validate_config` reads the attribute to warn about a config that
+uses the class before a logger ever starts (#803). The class docstring opens
+with a `Requires …` line, so the API docs say it too.
 
-Two version ceilings exist for hard-won reasons, both documented inline:
+Version ceilings exist for hard-won reasons, all documented inline:
 `django>=4.2,<6.1` (6.1 requires SQLite 3.37; RHEL/Rocky/Alma 9 ship 3.34.1 —
-issue #590) and `websockets<18`.
+issue #590), `websockets<18`, and `pymodbus<4` (it renamed its client arguments
+within 3.x).
 
 ### Two known dependency traps
 
-- **`contrib/` drivers have undocumented dependencies.** `bme688_reader.py` needs
-  `adafruit_bme680` and `board`, which appear in no requirements file.
+- **Install an extra with `-e`.** The installer installs OpenRVDAS in editable
+  mode (`pip install -e .`). `pip install '.[mqtt]'` without `-e` replaces that
+  with a copy in `site-packages`, so after the next `git pull` the `listen` and
+  `validate_config` commands still run the old code. Every message and docstring
+  says `pip install -e '.[extra]'`, run from the OpenRVDAS directory. `contrib/`
+  drivers, which have no extras, name their packages in their docstrings instead.
 - **`database/settings.py` does `sys.path.append('.')`**, imported via a
   `try/except` in `logger/readers/database_reader.py`. This accidentally puts the
   repo root on `sys.path` whenever that generated (gitignored) file exists *and*

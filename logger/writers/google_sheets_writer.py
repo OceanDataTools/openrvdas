@@ -11,8 +11,9 @@ License: MIT
 
 import os
 
-# Don't barf if they don't have google api packages installed. Only complain
-# if they actually try to use it, below.
+# The Google API packages are optional (the 'google' extra). Don't fail on
+# import if they're missing; only complain if GoogleSheetsWriter is actually
+# used (#803).
 try:
     from googleapiclient.discovery import build
     from google.oauth2.service_account import Credentials
@@ -25,12 +26,15 @@ except ModuleNotFoundError:
 
 from logger.utils.das_record import DASRecord  # noqa: E402
 from logger.writers.writer import Writer  # noqa: E402
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
 
 class GoogleSheetsWriter(Writer):
     """
     A class for writing Python dictionaries as rows to Google Sheets
     with automatic column management.
+
+    Requires the optional Google API packages: pip install -e '.[google]'
 
     This class handles authentication, column creation, and data writing to
     Google Sheets. Each dictionary key becomes a column header, and each
@@ -40,9 +44,9 @@ class GoogleSheetsWriter(Writer):
 
     SETUP INSTRUCTIONS:
 
-    1. Install Required Packages:
-       pip install google-api-python-client google-auth-httplib2 \
-           google-auth-oauthlib
+    1. Install Required Packages, from the OpenRVDAS directory with its
+       virtual environment active:
+       pip install -e '.[google]'
 
     2. Set Up Google Cloud Project:
        - Go to https://console.cloud.google.com/
@@ -122,6 +126,9 @@ class GoogleSheetsWriter(Writer):
         force_create (bool): Whether to create the worksheet if it doesn't exist
         service: Google Sheets API service object
     """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if GOOGLE_SHEETS_ENABLED else missing_package_message(
+        'GoogleSheetsWriter', 'google-api-python-client', 'google')
 
     def __init__(self, sheet_name_or_id, auth_key_path=None,
                  use_service_account=True, worksheet_name="Sheet1",
@@ -147,13 +154,8 @@ class GoogleSheetsWriter(Writer):
             ValueError: If authentication parameters are invalid
             Exception: If unable to authenticate or access the spreadsheet
         """
-        if not GOOGLE_SHEETS_ENABLED:
-            raise ModuleNotFoundError(
-                'GoogleSheetsWriter requires google-api-python-client, '
-                'google-auth-httplib2 and google-auth-oauthlib.\n'
-                'Please run: pip install google-api-python-client '
-                'google-auth-httplib2 google-auth-oauthlib'
-            )
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
         super().__init__(**kwargs)  # processes 'quiet', encoding and hints
 
         self.sheet_name_or_id = sheet_name_or_id

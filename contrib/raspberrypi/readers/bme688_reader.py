@@ -11,8 +11,8 @@ information from: https://pypi.org/project/adafruit-circuitpython-bme680/)
 2. Allow non-superusers to access i2c
        sudo chmod 666 /dev/i2c-*
 
-3. Install BME680 library
-       pip3 install adafruit-circuitpython-bme680
+3. Install BME680 library, with the OpenRVDAS virtual environment active
+       pip install adafruit-circuitpython-bme680
 
 Then a typical use would be:
 
@@ -67,6 +67,7 @@ def hpa_to_in(hpa):
 ################################################################################
 class BME688Reader():
     """
+    Requires the package adafruit-circuitpython-bme680: pip install adafruit-circuitpython-bme680
     ```
     Read temperature, pressure, humidity and volatile gas concentraions
     from Adafruit BME680, 688, 68x boards.

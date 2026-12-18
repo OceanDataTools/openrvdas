@@ -76,6 +76,11 @@ redis = [
 mqtt = [
   "paho-mqtt"
 ]
+# ModBusSerialReader (Modbus RTU). The TCP reader uses pyModbusTCP, a core
+# dependency. The reader's imports need pymodbus 3.
+modbus = [
+  "pymodbus[serial]>=3,<4"
+]
 dev = [
   "pytest<10",
   "pdoc>=14.0.0"
@@ -94,6 +99,7 @@ dev = [
 #   websockets            has changed its client/server API across majors
 #   geopandas, shapely    move together and have broken APIs before
 #   pytest                collection/fixture behavior has changed across majors
+#   pymodbus              renamed its client arguments within 3.x (slave -> device_id)
 #
 # When a new major is validated against OpenRVDAS, bump the ceiling here - this
 # is the only place dependencies are declared. See issue #590.

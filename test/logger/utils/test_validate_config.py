@@ -7,8 +7,10 @@ import logging
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from logger.utils.validate_config import ConfigValidator  # noqa: E402
+from logger.writers.mqtt_writer import MQTTWriter  # noqa: E402
 
 CRUISE = """
 cruise: {id: TEST}
@@ -456,6 +458,84 @@ class TestIncludesOnlyFiles(unittest.TestCase):
 
     def test_nmea_0183_stub(self):
         self.assertEqual(self.validate('logger/devices/NMEA_0183.yaml'), (True, []))
+
+
+OPTIONAL_PACKAGE_CONFIG = """
+readers: {class: UDPReader, kwargs: {port: 6224}}
+writers:
+- class: MQTTWriter
+  kwargs: {broker: localhost, channel: a}
+- class: ComposedWriter
+  kwargs:
+    writers:
+    - class: MQTTWriter
+      kwargs: {broker: localhost, channel: b}
+"""
+
+OPTIONAL_PACKAGE_CRUISE = """
+cruise: {id: TEST}
+default_mode: 'off'
+logger_templates:
+  mqtt_template:
+    configs:
+      'off': {}
+      'on':
+        readers: {class: UDPReader, kwargs: {port: 6224}}
+        writers: {class: MQTTWriter, <<module>>kwargs: {broker: localhost, channel: a}}
+loggers:
+  probe: {logger_template: mqtt_template}
+modes:
+  'off': {probe: probe-off}
+  'on': {probe: probe-on}
+"""
+
+
+class TestOptionalPackages(unittest.TestCase):
+    """A config naming a class whose optional package isn't installed gets a
+    warning, since its logger would fail when it starts (#803)."""
+
+    MESSAGE = ("MQTTWriter needs the optional package paho-mqtt, which is not installed. "
+               "From the OpenRVDAS directory, with its virtual environment active, "
+               "run: pip install -e '.[mqtt]'")
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+
+    def validate(self, text, missing=MESSAGE):
+        path = os.path.join(self.temp_dir.name, 'config.yaml')
+        with open(path, 'w') as f:
+            f.write(text)
+        with mock.patch.object(MQTTWriter, 'MISSING_PACKAGE', missing):
+            is_valid, errors = ConfigValidator().validate_file(path)
+        return is_valid, [str(e) for e in errors]
+
+    def test_warned_once_per_class(self):
+        """Used twice, once nested in a ComposedWriter: one warning, at the
+        first, and the config is still valid."""
+        self.assertEqual(self.validate(OPTIONAL_PACKAGE_CONFIG),
+                         (True, [f"[WARNING] writers[0]: {self.MESSAGE}"]))
+
+    def test_installed(self):
+        self.assertEqual(self.validate(OPTIONAL_PACKAGE_CONFIG, missing=None), (True, []))
+
+    def test_config_from_a_template(self):
+        is_valid, errors = self.validate(OPTIONAL_PACKAGE_CRUISE.replace('<<module>>', ''))
+        self.assertTrue(is_valid)
+        self.assertEqual(errors, [f"[WARNING] configs.probe-on.writers: {self.MESSAGE}"])
+
+    def test_builtin_module_named(self):
+        is_valid, errors = self.validate(OPTIONAL_PACKAGE_CRUISE.replace(
+            '<<module>>', 'module: logger.writers.mqtt_writer, '))
+        self.assertEqual(errors, [f"[WARNING] configs.probe-on.writers: {self.MESSAGE}"])
+
+    def test_local_module_not_imported(self):
+        """A class from local/ or contrib/ isn't imported to check it."""
+        with mock.patch('importlib.import_module') as import_module:
+            is_valid, errors = self.validate(OPTIONAL_PACKAGE_CRUISE.replace(
+                '<<module>>', 'module: local.my_ship.mqtt_writer, '))
+        import_module.assert_not_called()
+        self.assertEqual(errors, [])
 
 
 if __name__ == '__main__':

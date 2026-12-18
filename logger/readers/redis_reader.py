@@ -2,8 +2,8 @@
 
 import logging
 
-# Don't barf if they don't have redis installed. Only complain if
-# they actually try to use it, below
+# redis is an optional package (the 'redis' extra). Don't fail on import
+# if it's missing; only complain if RedisReader is actually used (#803).
 try:
     import redis
     REDIS_ENABLED = True
@@ -11,6 +11,7 @@ except ModuleNotFoundError:
     REDIS_ENABLED = False
 
 from logger.readers.reader import Reader  # noqa: E402
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
 DEFAULT_HOST = 'localhost'
 DEFAULT_PORT = '6379'
@@ -18,7 +19,13 @@ DEFAULT_PORT = '6379'
 
 ################################################################################
 class RedisReader(Reader):
-    """Read messages from a redis pubsub channel."""
+    """Read messages from a redis pubsub channel.
+
+    Requires the optional package redis: pip install -e '.[redis]'
+    """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if REDIS_ENABLED else missing_package_message(
+        'RedisReader', 'redis', 'redis')
 
     def __init__(self, channel, password=None, **kwargs):
         """
@@ -29,9 +36,8 @@ class RedisReader(Reader):
         """
         super().__init__(**kwargs)
 
-        if not REDIS_ENABLED:
-            raise ModuleNotFoundError('RedisReader(): Redis is not installed. Please '
-                                      'try "pip3 install redis" prior to use.')
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
         self.channel = channel
         self.hostname = DEFAULT_HOST
         self.port = DEFAULT_PORT
