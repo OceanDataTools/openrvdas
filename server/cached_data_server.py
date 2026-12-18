@@ -699,47 +699,29 @@ class WebSocketConnection:
                                 if not field_cache or not field_cache[-1]:
                                     continue
 
-                                # If special case 0, they only want records that come after
-                                # this point in time. Set the  last timestamp seen as the
-                                # most-recently seen timestamp, or zero if no entries.
-                                if back_seconds == 0:
-                                    if len(field_cache) > 0:
-                                        field_timestamps[matching_field_name] = field_cache[-1][0]
-                                    else:
-                                        field_timestamps[matching_field_name] = 0
-                                    continue
-
-                                # If special case -1, they want just single most recent
-                                # value. Set the last timestamp seen as the second to last
-                                # timestamp if multiple entries, or as zero, if only 1.
+                                # Send the cached records from the last back_seconds
+                                # seconds, and at least the last back_records of them.
+                                # back_seconds 0 means none from the window (only new
+                                # ones, unless back_records asks for some), and -1 means
+                                # the most recent record.
                                 if back_seconds == -1:
-                                    if len(field_cache) > 1:
-                                        field_timestamps[matching_field_name] = field_cache[-2][0]
-                                    else:
-                                        field_timestamps[matching_field_name] = 0
-                                    continue
+                                    back_records = max(back_records, 1)
 
-                                # We've been told to return at least 'back_records' records; if
-                                # there aren't at least that many, leave field_timestamps[field]
-                                # at zero to return all we've got.
-                                if len(field_cache) <= back_records:
-                                    continue
+                                # Index of the first record to send: the oldest within
+                                # back_seconds, or earlier if that's needed to send
+                                # back_records of them. Each element is (timestamp, value).
+                                first = len(field_cache)
+                                if back_seconds > 0:
+                                    while first > 0 and \
+                                            now - field_cache[first - 1][0] <= back_seconds:
+                                        first -= 1
+                                first = max(0, min(first, len(field_cache) - back_records))
 
-                                # If here, we've got at least 'back_records' records, and want to
-                                # search backward to include the last 'back_seconds' seconds of
-                                # them. Could do more efficiently with some sort of binary search.
-                                this_record_index = len(field_cache) - back_records - 1
-                                while this_record_index >= 0:
-                                    # Recall that each element is (timestamp, value)
-                                    this_timestamp = field_cache[this_record_index][0]
-
-                                    if now - this_timestamp > back_seconds:
-                                        # Set our 'last seen' timestamp as timestamp of previous
-                                        # record and stop looking.
-                                        prev_timestamp = field_cache[this_record_index-1][0]
-                                        field_timestamps[matching_field_name] = prev_timestamp
-                                        break
-                                    this_record_index -= 1
+                                # Records newer than the last timestamp seen are sent, so
+                                # that's the timestamp of the record before the first one
+                                # to send, or 0 to send them all.
+                                field_timestamps[matching_field_name] = \
+                                    field_cache[first - 1][0] if first > 0 else 0
 
                     if raw_requested_fields and not requested_fields:
                         logging.info('Request doesn\'t match any existing fields')
