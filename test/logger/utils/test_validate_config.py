@@ -282,6 +282,15 @@ class TestComponentModules(unittest.TestCase):
         self.assertEqual(self.validate('module: local.my_ship.modules.my_transform'),
                          (True, []))
 
+    def test_singular_writer_is_an_error(self):
+        """'writer' for 'writers' is a typo the listener refuses (#788)."""
+        path = os.path.join(self.temp_dir.name, 'config.yaml')
+        with open(path, 'w') as f:
+            f.write(MODULE_CONFIG.replace('<<module>>', '').replace('writers:', 'writer:'))
+        is_valid, errors = ConfigValidator().validate_file(path)
+        self.assertFalse(is_valid)
+        self.assertIn("[ERROR] 'writer' should be 'writers'", [str(e) for e in errors])
+
     def test_module_not_a_path(self):
         for module_line in ('module: 42', "module: ''", 'module: [a, b]'):
             with self.subTest(module_line=module_line):

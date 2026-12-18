@@ -73,6 +73,16 @@ class ListenerFromLoggerConfig(Listener):
         # Work on a shallow copy so we never mutate the caller's config dict.
         config = dict(config)
 
+        # A top-level 'reader', 'transform' or 'writer' is a typo for the
+        # plural. Dropped with the unknown keys below, it would leave a
+        # logger that runs and silently reads or writes nothing (#788).
+        # (The singular forms are fine inside a component's kwargs, e.g.
+        # TimeoutWriter's 'writer'.)
+        for key in ('reader', 'transform', 'writer'):
+            if key in config:
+                raise ValueError('Config for %s: top-level "%s" should be "%ss"'
+                                 % (config.get('name', 'unknown logger'), key, key))
+
         # Handle 'stderr_writers' at the top level only: instantiate the
         # specified writers and route this logger's stderr to them. We pop it
         # here so it is handled exactly once (rather than being re-examined

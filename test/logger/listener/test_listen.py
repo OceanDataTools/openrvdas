@@ -68,6 +68,20 @@ class TestListenFromConfig(unittest.TestCase):
         self.assertIn('bogus_key', joined)
 
     ############################
+    def test_singular_top_level_key_is_an_error(self):
+        # A top-level 'writer' (etc.) is a typo for the plural. It must fail
+        # at startup, not be dropped with a warning, leaving a logger that
+        # runs and writes nothing (#788).
+        for key in ('reader', 'transform', 'writer'):
+            with self.subTest(key=key):
+                cfg = self._config(name='demo')
+                cfg[key] = {'class': 'TextFileWriter' if key == 'writer'
+                            else 'TextFileReader'}
+                with self.assertRaisesRegex(ValueError,
+                                            'top-level "%s" should be "%ss"' % (key, key)):
+                    ListenerFromLoggerConfig(cfg)
+
+    ############################
     def test_config_dict_not_mutated(self):
         # Building a listener must not mutate the caller's config dict, and
         # the same dict must be reusable to build a second listener with its

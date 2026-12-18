@@ -351,6 +351,13 @@ class ConfigValidator:
         if not config:
             return
 
+        # A singular key is a typo for the plural; the listener refuses it
+        for key in ('reader', 'transform', 'writer'):
+            if key in config:
+                self.errors.append(ValidationError(
+                    f"'{key}' should be '{key}s'",
+                    path=path))
+
         # Should have readers and writers
         has_readers = 'readers' in config
         has_writers = 'writers' in config
