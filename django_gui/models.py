@@ -15,6 +15,10 @@ class Logger(models.Model):
                                related_name='logger_config',
                                blank=True, null=True)
 
+    # The logger's deadman_seconds from the cruise definition, if any;
+    # passed to logger_manager by get_loggers() (#765).
+    deadman_seconds = models.FloatField(blank=True, null=True)
+
     def __str__(self):
         return self.name
 
