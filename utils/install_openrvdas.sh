@@ -2553,15 +2553,44 @@ if [ "$UI_TYPE" == "react" ]; then
     # UI creates accounts; a lost password is reset from the command line.
     WEB_ADMIN_USER=${DEFAULT_WEB_ADMIN_USER:-$RVDAS_USER}
     WEB_ADMIN_PASS=
-    if [ -f "${INSTALL_ROOT}/openrvdas/web_backend/db.sqlite3" ]; then
-        echo "The React web UI's database, and its admin account, already exist."
+    # The database is created (by alembic) before the admin account, so a
+    # run that failed between the two - or an older installer whose account
+    # step failed - leaves a database with no users. Ask the account tool
+    # rather than going by the file. _WEB_USERS is one username per line,
+    # "No users", or empty if the tool couldn't be run.
+    _WEB_USERS=
+    _WEB_DB="${INSTALL_ROOT}/openrvdas/web_backend/db.sqlite3"
+    if [ -f "$_WEB_DB" ]; then
+        BACKEND_DIR=${INSTALL_ROOT}/openrvdas/web_backend
+        BACKEND_VENV=${BACKEND_DIR}/.venv
+        if [ -x "$BACKEND_VENV/bin/python" ]; then
+            _WEB_USERS=$(backend_users list 2>/dev/null | cut -f1)
+        fi
+    fi
+    if [ -n "$_WEB_USERS" ] && [ "$_WEB_USERS" != "No users" ]; then
+        # There is only ever one account; offer it as the default.
+        WEB_ADMIN_USER=$(echo "$_WEB_USERS" | head -n 1)
+        echo "The React web UI's admin account, '${WEB_ADMIN_USER}', already exists."
         yes_no "Reset the web UI admin password? " no
         if [ "$YES_NO_RESULT" == "yes" ]; then
             read -p "  Admin username? (${WEB_ADMIN_USER}) " _ANSWER
             WEB_ADMIN_USER=${_ANSWER:-$WEB_ADMIN_USER}
             read_web_admin_password
         fi
+    elif [ -f "$_WEB_DB" ] && [ -z "$_WEB_USERS" ]; then
+        # Setting the login is safe either way: setup_new_ui_backend
+        # creates the account if there is none, or resets its password.
+        echo "Couldn't check whether the React web UI already has its admin account."
+        yes_no "Set the web UI admin login now? " yes
+        if [ "$YES_NO_RESULT" == "yes" ]; then
+            read -p "  Admin username? (${WEB_ADMIN_USER}) " _ANSWER
+            WEB_ADMIN_USER=${_ANSWER:-$WEB_ADMIN_USER}
+            read_web_admin_password
+        fi
     else
+        if [ "$_WEB_USERS" == "No users" ]; then
+            echo "The React web UI's database exists, but has no account yet."
+        fi
         echo "The React web UI has one account, its admin. Choose its login:"
         read -p "  Admin username? (${WEB_ADMIN_USER}) " _ANSWER
         WEB_ADMIN_USER=${_ANSWER:-$WEB_ADMIN_USER}
