@@ -294,7 +294,7 @@ class RecordCache:
                         if type(val) in [list, tuple]:
                             self._add_tuple(field, val)
                         else:
-                            self._add_tuple(field, (record_timestamp, value))
+                            self._add_tuple(field, (record_timestamp, val))
                 else:
                     # If type(value) is *not* a list, assume it's the value
                     # itself. Add it using the default timestamp.

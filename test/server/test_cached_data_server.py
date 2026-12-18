@@ -12,7 +12,8 @@ import urllib.request
 import warnings
 import websockets
 
-from server.cached_data_server import CachedDataServer, _WEBSOCKETS_HAS_HTTP11  # noqa: E402
+from server.cached_data_server import (CachedDataServer, RecordCache,  # noqa: E402
+                                       _WEBSOCKETS_HAS_HTTP11)
 
 # Django 3 doesn't play nicely when mixing sync and async, so when we
 # try to run the Django 'manage.py test' command, it gets unhappy
@@ -284,6 +285,19 @@ class TestCachedDataServer(unittest.TestCase):
 
         asyncio.new_event_loop().run_until_complete(run_test())
         time.sleep(1)
+
+    ############################
+    def test_cache_list_values(self):
+        """A list-valued field caches each element: (timestamp, value) pairs
+        as given, and bare values with the record's timestamp (#795)."""
+        cache = RecordCache()
+        cache.cache_record({'timestamp': 100,
+                            'fields': {'scalars': [1, 2, 3],
+                                       'pairs': [(90, 'a'), (95, 'b')],
+                                       'mixed': [(90, 'a'), 'b']}})
+        self.assertEqual(cache.data['scalars'], [(100, 1), (100, 2), (100, 3)])
+        self.assertEqual(cache.data['pairs'], [(90, 'a'), (95, 'b')])
+        self.assertEqual(cache.data['mixed'], [(90, 'a'), (100, 'b')])
 
     ############################
     def test_disk_cache(self):
