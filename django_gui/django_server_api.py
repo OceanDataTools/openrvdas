@@ -33,6 +33,18 @@ DEFAULT_MAX_TRIES = 3
 
 
 ################################################################################
+def _deadman_seconds(logger_spec):
+    """Return a logger definition's deadman_seconds as a float to store, or
+    None if it has none or it isn't a number. logger_manager treats None
+    as 'use the default', as it does a value it can't use."""
+    value = logger_spec.get('deadman_seconds') if isinstance(logger_spec, dict) else None
+    try:
+        return None if value is None else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+################################################################################
 class DjangoServerAPI(ServerAPI):
     ############################
     def __init__(self):
@@ -294,7 +306,8 @@ class DjangoServerAPI(ServerAPI):
                             raise ValueError('No loggers found in cruise')
                         logger_configs = {
                             logger.name: {'configs': self.get_logger_config_names(logger.name),
-                                          'active': self.get_logger_config_name(logger.name)}
+                                          'active': self.get_logger_config_name(logger.name),
+                                          'deadman_seconds': logger.deadman_seconds}
                             for logger in loggers
                         }
                         return logger_configs
@@ -810,7 +823,8 @@ class DjangoServerAPI(ServerAPI):
                 # Create the loggers
                 for logger_name, logger_spec in loggers.items():
                     logging.info('Creating logger %s (cruise %s)', logger_name, cruise_id)
-                    logger = Logger(name=logger_name, cruise=cruise)
+                    logger = Logger(name=logger_name, cruise=cruise,
+                                    deadman_seconds=_deadman_seconds(logger_spec))
                     logger.save()
 
                     # Create and associate all relevant modes for the logger

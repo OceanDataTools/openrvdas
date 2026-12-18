@@ -101,9 +101,7 @@ class TestDeadman(unittest.TestCase):
         self.assertEqual(status['records'], 15)
         self.assertAlmostEqual(status['seconds_since_data'], 0.5, delta=0.2)
         self.assertIsNone(status['data_status'])  # no deadman_seconds set
-        self.assertEqual([r['records'] for r in status['readers']], [10, 5])
-        self.assertAlmostEqual(status['readers'][0]['seconds_since_data'], 2, delta=0.2)
-        self.assertEqual([r['eof'] for r in status['readers']], [False, True])
+        self.assertNotIn('readers', status)  # per-reader counts aren't sent
 
     ############################
     def test_no_report_yet(self):
@@ -112,7 +110,6 @@ class TestDeadman(unittest.TestCase):
         status = self.status(manager)
         self.assertEqual(status['records'], 0)
         self.assertIsNone(status['seconds_since_data'])
-        self.assertEqual(status['readers'], [])
 
     ############################
     def test_not_running_has_no_activity_fields(self):
@@ -120,7 +117,7 @@ class TestDeadman(unittest.TestCase):
         self.set_runner(manager, 'gyr1', FakeRunner(alive=False))
         status = self.status(manager)
         self.assertEqual(status['status'], 'STARTING')
-        for field in ('records', 'seconds_since_data', 'data_status', 'readers'):
+        for field in ('records', 'seconds_since_data', 'data_status'):
             self.assertIsNone(status[field], field)
 
     ############################
@@ -146,9 +143,8 @@ class TestDeadman(unittest.TestCase):
         self.assertEqual(self.status(manager)['data_status'], 'OK')
 
     ############################
-    def test_stays_stale_until_data_resumes(self):
-        """After going STALE, a logger stays STALE when one record arrives,
-        and is OK again once another follows within deadman_seconds."""
+    def test_ok_as_soon_as_data_resumes(self):
+        """A STALE logger is OK again with the first fresh record."""
         manager = self.make_manager(deadman_seconds=5)
         runner = FakeRunner({'records': [3], 'last_received': [time.time() - 10],
                              'eof': [False]})
@@ -156,34 +152,10 @@ class TestDeadman(unittest.TestCase):
         self.assertEqual(self.status(manager)['data_status'], 'STALE')
 
         runner.status = {'records': [4], 'last_received': [time.time()], 'eof': [False]}
-        status = self.status(manager)
-        self.assertEqual(status['data_status'], 'STALE')
-        self.assertEqual(status['seconds_since_data'], 0)
-        self.assertEqual(self.status(manager)['data_status'], 'STALE')  # no new record
-
-        runner.status = {'records': [5], 'last_received': [time.time()], 'eof': [False]}
         self.assertEqual(self.status(manager)['data_status'], 'OK')
 
     ############################
-    def test_borderline_sensor_does_not_flap(self):
-        """A sensor whose every gap is longer than the threshold goes STALE
-        once and stays STALE, though each record briefly makes it fresh."""
-        manager = self.make_manager(deadman_seconds=5)
-        runner = FakeRunner({'records': [1], 'last_received': [time.time() - 10],
-                             'eof': [False]})
-        self.set_runner(manager, 'gyr1', runner)
-        self.assertEqual(self.status(manager)['data_status'], 'STALE')
-        seen = []
-        for records in range(2, 6):
-            runner.status = {'records': [records], 'last_received': [time.time()],
-                             'eof': [False]}
-            seen.append(self.status(manager)['data_status'])
-            runner.status['last_received'] = [time.time() - 10]
-            seen.append(self.status(manager)['data_status'])
-        self.assertEqual(set(seen), {'STALE'})
-
-    ############################
-    def test_no_data_until_data_resumes(self):
+    def test_no_data_until_first_record(self):
         manager = self.make_manager(deadman_seconds=5)
         runner = FakeRunner({'records': [0], 'last_received': [None], 'eof': [False]},
                             started_at=time.time() - 10)
@@ -191,8 +163,6 @@ class TestDeadman(unittest.TestCase):
         self.assertEqual(self.status(manager)['data_status'], 'NO_DATA')
 
         runner.status = {'records': [1], 'last_received': [time.time()], 'eof': [False]}
-        self.assertEqual(self.status(manager)['data_status'], 'NO_DATA')
-        runner.status = {'records': [2], 'last_received': [time.time()], 'eof': [False]}
         self.assertEqual(self.status(manager)['data_status'], 'OK')
 
     ############################
@@ -209,23 +179,6 @@ class TestDeadman(unittest.TestCase):
         runner.alive = True
         runner.status = {'records': [0], 'last_received': [None], 'eof': [False]}
         runner.started_at = time.time()
-        self.assertEqual(self.status(manager)['data_status'], 'OK')
-
-    ############################
-    def test_restart_while_held_counts_from_zero(self):
-        """A restart between polls resets the record count; data resumes once
-        the new process has read two records."""
-        manager = self.make_manager(deadman_seconds=5)
-        runner = FakeRunner({'records': [100], 'last_received': [time.time() - 10],
-                             'eof': [False]})
-        self.set_runner(manager, 'gyr1', runner)
-        self.assertEqual(self.status(manager)['data_status'], 'STALE')
-
-        runner.status = {'records': [101], 'last_received': [time.time()], 'eof': [False]}
-        self.assertEqual(self.status(manager)['data_status'], 'STALE')
-        runner.status = {'records': [1], 'last_received': [time.time()], 'eof': [False]}
-        self.assertEqual(self.status(manager)['data_status'], 'STALE')
-        runner.status = {'records': [2], 'last_received': [time.time()], 'eof': [False]}
         self.assertEqual(self.status(manager)['data_status'], 'OK')
 
     ############################
@@ -265,7 +218,7 @@ class TestDeadman(unittest.TestCase):
 
     ############################
     def test_bad_per_logger_value_falls_back(self):
-        for value in (0, -3, 'soon'):
+        for value in (0, -3, 'soon', float('nan'), 'nan'):
             with self.subTest(value=value):
                 manager = self.make_manager(loggers={'gyr1': {'deadman_seconds': value}},
                                             deadman_seconds=30)
@@ -300,18 +253,55 @@ class TestDeadman(unittest.TestCase):
         self.assertEqual(fields['data_status'], 'STALE')
         self.assertEqual(fields['deadman_seconds'], 5)
 
-        # One record isn't enough to say the data has resumed...
         runner.status = {'records': [4], 'last_received': [time.time()], 'eof': [False]}
-        send()
-        self.assertEqual(manager.journal.events(), ['logger_data_stopped'])
-
-        # ...a second one is
-        runner.status = {'records': [5], 'last_received': [time.time()], 'eof': [False]}
         with self.assertLogs(level='WARNING'):
             send()
         self.assertEqual(manager.journal.events(),
                          ['logger_data_stopped', 'logger_data_resumed'])
         self.assertEqual(manager.journal.entries[1][1]['data_status_before'], 'STALE')
+
+    ############################
+    def test_resume_journaled_across_restart(self):
+        """An episode that spans a restart or mode change still ends with
+        logger_data_resumed, though data_status is None in between."""
+        manager = self.make_manager(deadman_seconds=5)
+        runner = FakeRunner({'records': [3], 'last_received': [time.time() - 10],
+                             'eof': [False]})
+        self.set_runner(manager, 'gyr1', runner)
+
+        def send():
+            manager._report_data_status(manager.get_status())
+
+        with self.assertLogs(level='WARNING'):
+            send()
+        runner.alive = False
+        send()
+        self.assertEqual(manager.journal.events(), ['logger_data_stopped'])
+
+        runner.alive = True
+        runner.status = {'records': [1], 'last_received': [time.time()], 'eof': [False]}
+        with self.assertLogs(level='WARNING'):
+            send()
+        self.assertEqual(manager.journal.events(),
+                         ['logger_data_stopped', 'logger_data_resumed'])
+
+    ############################
+    def test_back_still_stale_after_restart_not_journaled_twice(self):
+        manager = self.make_manager(deadman_seconds=5)
+        runner = FakeRunner({'records': [3], 'last_received': [time.time() - 10],
+                             'eof': [False]})
+        self.set_runner(manager, 'gyr1', runner)
+
+        def send():
+            manager._report_data_status(manager.get_status())
+
+        with self.assertLogs(level='WARNING'):
+            send()
+        runner.alive = False
+        send()
+        runner.alive = True  # back, but still no fresh data
+        send()
+        self.assertEqual(manager.journal.events(), ['logger_data_stopped'])
 
     ############################
     def test_reset_on_config_change(self):

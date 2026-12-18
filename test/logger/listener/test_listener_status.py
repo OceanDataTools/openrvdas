@@ -71,6 +71,12 @@ class TestListenerStatus(unittest.TestCase):
     def test_no_status_lines_by_default(self):
         self.assertEqual(status_lines(self.run_listener()), [])
 
+    ############################
+    def test_negative_interval_is_off(self):
+        """A negative status_interval used to make the status thread spin,
+        writing a line on every pass."""
+        self.assertEqual(status_lines(self.run_listener(status_interval=-1)), [])
+
 
 ################################################################################
 class TestListenStatusInterval(unittest.TestCase):

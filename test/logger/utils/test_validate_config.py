@@ -448,8 +448,15 @@ class TestDeadmanSeconds(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.validate(self.plain(value)), (True, []))
 
+    def test_null_is_not_set(self):
+        """An empty 'deadman_seconds:' means 'use the manager's default',
+        as it does to logger_manager; it used to be rejected, twice."""
+        for value in ('null', '~', ''):
+            with self.subTest(value=value):
+                self.assertEqual(self.validate(self.plain(value)), (True, []))
+
     def test_invalid_values(self):
-        for value in ('0', '-5', 'soon', 'true', '[10]'):
+        for value in ('0', '-5', 'soon', 'true', '[10]', '.nan', '-.inf'):
             with self.subTest(value=value):
                 is_valid, errors = self.validate(self.plain(value))
                 self.assertFalse(is_valid)

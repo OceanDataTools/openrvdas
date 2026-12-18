@@ -115,7 +115,9 @@ class Listener:
             return
 
         self.run_finished.clear()
-        if self.status_interval:
+        # A negative interval would make the status thread's wait() return
+        # at once, so it would spin; treat it, like 0 or None, as off.
+        if self.status_interval and self.status_interval > 0:
             threading.Thread(name=self.name + '_status',
                              target=self._write_status_loop,
                              daemon=True).start()
