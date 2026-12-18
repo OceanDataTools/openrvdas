@@ -5,16 +5,43 @@ send queue, letting us verify the thread-safety and close() semantics
 without a websocket server.
 """
 
+import asyncio
 import logging
 import queue
 import threading
 import time
 import unittest
+from unittest import mock
 
 from logger.writers.cached_data_writer import CachedDataWriter  # noqa: E402
 
 # Nothing should be listening here
 NONEXISTENT_SERVER = 'localhost:59999'
+
+
+def blocking_websocket(send_started, release_send):
+    """Return a stand-in for websockets.connect whose send() sets
+    send_started, then doesn't return until release_send is set."""
+    class FakeWebsocket:
+        async def send(self, message):
+            send_started.set()
+            while not release_send.is_set():
+                await asyncio.sleep(0.01)
+
+        async def recv(self):
+            return '{"type": "publish", "status": 200}'
+
+    class FakeConnect:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return FakeWebsocket()
+
+        async def __aexit__(self, *exc_info):
+            return False
+
+    return FakeConnect
 
 
 ################################################################################
@@ -83,6 +110,43 @@ class TestCachedDataWriter(unittest.TestCase):
         self.assertLess(elapsed, 3)
         self.assertTrue(writer.quit_flag)
         self.assertTrue(any('undelivered' in line for line in logs.output))
+
+    ############################
+    def test_close_waits_for_record_in_flight(self):
+        """A record the sender has taken off the queue but not yet sent
+        still counts: close() waits for it (#789)."""
+        send_started, release_send = threading.Event(), threading.Event()
+        with mock.patch('logger.writers.cached_data_writer.websockets.connect',
+                        blocking_websocket(send_started, release_send)):
+            writer = CachedDataWriter(data_server=NONEXISTENT_SERVER)
+            writer.write({'fields': {'count': 1}})
+            self.assertTrue(send_started.wait(2))
+            self.assertTrue(writer.send_queue.empty())  # taken, but not sent
+
+            threading.Timer(0.5, release_send.set).start()
+            start = time.time()
+            writer.close(timeout=3)
+            self.assertGreaterEqual(time.time() - start, 0.4)
+            self.assertTrue(release_send.is_set())
+            self.assertEqual(writer.send_queue.unfinished_tasks, 0)
+            # And the sender thread stopped within the timeout
+            self.assertFalse(writer.cached_data_writer_thread.is_alive())
+
+    ############################
+    def test_close_counts_record_in_flight_as_undelivered(self):
+        """If the record in flight isn't sent within the timeout, close()
+        warns about it rather than returning as if all were delivered."""
+        send_started, release_send = threading.Event(), threading.Event()
+        with mock.patch('logger.writers.cached_data_writer.websockets.connect',
+                        blocking_websocket(send_started, release_send)):
+            writer = CachedDataWriter(data_server=NONEXISTENT_SERVER)
+            writer.write({'fields': {'count': 1}})
+            self.assertTrue(send_started.wait(2))
+
+            with self.assertLogs(level=logging.WARNING) as logs:
+                writer.close(timeout=0.5)
+            self.assertTrue(any('1 records undelivered' in line for line in logs.output))
+            release_send.set()
 
     ############################
     def test_close_fast_when_empty(self):

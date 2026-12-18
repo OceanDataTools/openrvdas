@@ -128,15 +128,23 @@ class CachedDataWriter(Writer):
                         while True:
                             try:
                                 record = self.send_queue.get_nowait()
+                            except queue.Empty:
+                                if self.quit_flag:
+                                    return
+                                await asyncio.sleep(.2)
+                                continue
+
+                            # Mark the record done only once it's sent and
+                            # acknowledged (or has failed), so close() waits
+                            # for a record in flight, not just for the queue.
+                            try:
                                 logging.debug('sending record: %s', record)
                                 record = {'type': 'publish', 'data': record}
                                 await ws.send(json.dumps(record))
                                 response = await ws.recv()
                                 logging.debug('received response: %s', response)
-                            except queue.Empty:
-                                if self.quit_flag:
-                                    return
-                                await asyncio.sleep(.2)
+                            finally:
+                                self.send_queue.task_done()
 
                 except BrokenPipeError:
                     pass
@@ -167,19 +175,23 @@ class CachedDataWriter(Writer):
     ############################
     def close(self, timeout=5):
         """Give the sender thread a bounded amount of time to deliver any
-        queued records, then tell it to quit. Without this, anything still
-        queued when the process exits is silently dropped (the sender is a
-        daemon thread).
+        queued records, including one it's in the middle of sending, then
+        tell it to quit and wait out what's left of the timeout for it to
+        stop. Without this, anything still queued when the process exits is
+        silently dropped (the sender is a daemon thread).
         """
+        # unfinished_tasks counts records queued or being sent: the sender
+        # calls task_done() once a record is acknowledged (or has failed).
         end_time = time.time() + timeout
-        while not self.send_queue.empty() and time.time() < end_time:
+        while self.send_queue.unfinished_tasks and time.time() < end_time:
             time.sleep(0.1)
 
-        undelivered = self.send_queue.qsize()
+        undelivered = self.send_queue.unfinished_tasks
         if undelivered:
             logging.warning('CachedDataWriter closing with %d records '
                             'undelivered', undelivered)
         self.quit_flag = True
+        self.cached_data_writer_thread.join(max(end_time - time.time(), 0))
 
     ############################
     def write(self, record: Union[DASRecord, dict]):
@@ -236,6 +248,7 @@ class CachedDataWriter(Writer):
                 try:
                     logging.debug('CachedDataWriter queue full - dropping oldest...')
                     self.send_queue.get_nowait()
+                    self.send_queue.task_done()  # so close() doesn't wait for it
                 except queue.Empty:
                     # Another thread emptied it in the meantime; that's fine
                     break
