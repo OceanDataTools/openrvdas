@@ -34,12 +34,13 @@ Typical Usage
 
 Dependencies
 ------------
-- pymodbus (optional, the 'modbus' extra; raises ModuleNotFoundError if missing)
+- pymodbus 3.x (optional, the 'modbus' extra; raises ModuleNotFoundError if missing)
 - PyYAML
 - Standard Python libraries: logging, time, threading, sys, os.path
 '''
 """
 
+import inspect
 import logging
 import yaml
 import time
@@ -51,6 +52,11 @@ try:
     from pymodbus.client import ModbusSerialClient
     from pymodbus import ModbusException
     MODBUS_MODULE_FOUND = True
+
+    # The name of the read functions' device ID argument: 'slave' in
+    # pymodbus 3.0-3.9, 'device_id' from 3.10 (#804).
+    DEVICE_ID_ARG = ('device_id' if 'device_id' in inspect.signature(
+        ModbusSerialClient.read_holding_registers).parameters else 'slave')
 except ModuleNotFoundError:
     MODBUS_MODULE_FOUND = False
 
@@ -407,7 +413,8 @@ class ModBusSerialReader(Reader):
                     readings = []
                     for start, count in poll["registers"]:
                         try:
-                            resp = func(address=start, count=count, unit=slave)
+                            resp = func(address=start, count=count,
+                                        **{DEVICE_ID_ARG: slave})
                             if resp is None or getattr(resp, "isError", lambda: False)():
                                 logging.warning("Failed to read slave=%d addr=%d:%d",
                                                 slave, start, count)

@@ -5,12 +5,16 @@ import sys
 import unittest
 import tempfile
 import yaml
-from unittest.mock import MagicMock, patch
+from unittest.mock import create_autospec, patch
 
 sys.path.append('.')  # ensure modules are importable
 
 from logger.readers.modbus_serial_reader import ModBusSerialReader  # noqa: E402
 from logger.readers.modbus_serial_reader import MODBUS_MODULE_FOUND  # noqa: E402
+
+if MODBUS_MODULE_FOUND:
+    from pymodbus.client import ModbusSerialClient  # noqa: E402
+    from logger.readers.modbus_serial_reader import DEVICE_ID_ARG  # noqa: E402
 
 # Test data
 SAMPLE_REGISTERS = [
@@ -32,21 +36,19 @@ class TestModBusSerialReader(unittest.TestCase):
 
     ###########################################################################
     def make_mock_client(self, responses_by_function):
-        """Create a mock ModbusSerialClient with queued responses per function."""
-        mock_client = MagicMock()
+        """Create a mock ModbusSerialClient with queued responses per function.
+        It's specced from the installed pymodbus, so a call with an argument
+        the real client doesn't accept fails, as it would on a device (#804)."""
+        mock_client = create_autospec(ModbusSerialClient, instance=True)
         mock_client.connect.return_value = True
         mock_client.close.return_value = True
 
         for func_name, responses in responses_by_function.items():
             def make_side_effect(queue):
-                def side_effect(**kwargs):
+                def side_effect(*args, **kwargs):
                     return queue.pop(0) if queue else None
                 return side_effect
-            setattr(
-                mock_client,
-                func_name,
-                MagicMock(side_effect=make_side_effect(responses.copy()))
-            )
+            getattr(mock_client, func_name).side_effect = make_side_effect(responses.copy())
 
         return mock_client
 
@@ -94,11 +96,12 @@ class TestModBusSerialReader(unittest.TestCase):
         reader = ModBusSerialReader(
             registers="0:2,3:5,6:8",
             port="/dev/ttyUSB0",
-            interval=0.01,
+            interval=0.1,
             encoding="utf-8"
         )
         result = self.read_str(reader)
-        expected_values = [str(x) if x is not None else 'nan' for x in self.flatten_blocks(SAMPLE_REGISTERS)]
+        expected_values = [str(x) if x is not None else 'nan'
+                           for x in self.flatten_blocks(SAMPLE_REGISTERS)]
         expected = [f"slave 1: {' '.join(expected_values)}"]
         self.assertEqual(expected, result)
 
@@ -114,11 +117,12 @@ class TestModBusSerialReader(unittest.TestCase):
         reader = ModBusSerialReader(
             registers="0:2,3:5,6:8,9:11",
             port="/dev/ttyUSB0",
-            interval=0.01,
+            interval=0.1,
             encoding="utf-8"
         )
         result = self.read_str(reader)
-        expected_values = [str(x) if x is not None else 'nan' for x in self.flatten_blocks(SAMPLE_TIMEOUT_REGISTERS)]
+        expected_values = [str(x) if x is not None else 'nan'
+                           for x in self.flatten_blocks(SAMPLE_TIMEOUT_REGISTERS)]
         expected = [f"slave 1: {' '.join(expected_values)}"]
         self.assertEqual(expected, result)
 
@@ -134,7 +138,7 @@ class TestModBusSerialReader(unittest.TestCase):
         reader = ModBusSerialReader(
             registers="0:2",
             port="/dev/ttyUSB0",
-            interval=0.01,
+            interval=0.1,
             encoding="utf-8"
         )
         result = self.read_str(reader)
@@ -153,7 +157,7 @@ class TestModBusSerialReader(unittest.TestCase):
             yaml.dump(yaml_cfg, f)
             fname = f.name
 
-        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0, encoding="utf-8")
+        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0.1, encoding="utf-8")
         result = self.read_str(reader)
         expected = [f"slave 1: {' '.join([str(x) for x in [10, 20, 30]])}"]
         self.assertEqual(expected, result)
@@ -178,13 +182,18 @@ class TestModBusSerialReader(unittest.TestCase):
             yaml.dump(yaml_cfg, f)
             fname = f.name
 
-        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0, encoding="utf-8")
+        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0.1, encoding="utf-8")
         result = self.read_str(reader)
         expected = [
             f"slave 1: {' '.join([str(x) for x in [1, 2]])}",
             f"slave 2: {' '.join([str(x) for x in [100, 200]])}"
         ]
         self.assertEqual(expected, result)
+
+        # Each read went to its own device, under the installed pymodbus's
+        # name for the argument (#804)
+        calls = mock_client_cls.return_value.read_holding_registers.call_args_list
+        self.assertEqual([call.kwargs[DEVICE_ID_ARG] for call in calls], [1, 2])
 
     ###########################################################################
     @patch("logger.readers.modbus_serial_reader.ModbusSerialClient")
@@ -205,7 +214,7 @@ class TestModBusSerialReader(unittest.TestCase):
             yaml.dump(yaml_cfg, f)
             fname = f.name
 
-        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0, encoding="utf-8")
+        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0.1, encoding="utf-8")
         result = self.read_str(reader)
         expected = [
             f"slave 1: {' '.join([str(x) for x in [1, 2]])}",
@@ -223,7 +232,7 @@ class TestModBusSerialReader(unittest.TestCase):
             yaml.dump(yaml_cfg, f)
             fname = f.name
 
-        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0, encoding="utf-8")
+        reader = ModBusSerialReader(registers=None, scan_file=fname, interval=0.1, encoding="utf-8")
         result = self.read_str(reader)
         expected = [f"slave 1: {' '.join(['nan']*3)}"]
         self.assertEqual(expected, result)
