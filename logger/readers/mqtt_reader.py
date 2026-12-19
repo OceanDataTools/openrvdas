@@ -6,10 +6,10 @@ import string
 import time
 from queue import Queue
 
-# Don't barf if they don't have redis installed. Only complain if
-# they actually try to use it, below
+# paho-mqtt is an optional package (the 'mqtt' extra). Don't fail on import
+# if it's missing; only complain if MQTTReader is actually used (#803).
 try:
-    import paho.mqtt.client as mqtt  # import the client | $ pip installing paho-mqtt is necessary
+    import paho.mqtt.client as mqtt
     PAHO_ENABLED = True
 
     # Check which paho version is being used, so we know how to call it.
@@ -25,13 +25,19 @@ except ModuleNotFoundError:
     PAHO_ENABLED = False
 
 from logger.readers.reader import Reader  # noqa: E402
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
 
 ################################################################################
 class MQTTReader(Reader):
     """
     Read messages from an mqtt broker
+
+    Requires the optional package paho-mqtt: pip install -e '.[mqtt]'
     """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if PAHO_ENABLED else missing_package_message(
+        'MQTTReader', 'paho-mqtt', 'mqtt')
 
     def __init__(self, broker, channel, client_name=None,
                  port=1883, clean_start=None,
@@ -98,9 +104,8 @@ class MQTTReader(Reader):
 
         ```
         """
-        if not PAHO_ENABLED:
-            raise ModuleNotFoundError('MQTTReader(): paho-mqtt is not installed. Please '
-                                      'try "pip install paho-mqtt" prior to use.')
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
         if qos not in [0, 1, 2]:
             raise ValueError('MQTTReader parameter qos must be integer value 0, 1 or 2. '
                              f'Found type "{type(qos).__name__}", value "{qos}".')

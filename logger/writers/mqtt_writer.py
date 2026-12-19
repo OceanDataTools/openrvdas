@@ -2,11 +2,11 @@
 
 import logging
 
-# Don't barf if they don't have paho mqtt installed. Only complain if
-# they actually try to use it, below. If it *is* installed, check which
-# version, so we know how to call it.
+# paho-mqtt is an optional package (the 'mqtt' extra). Don't fail on import
+# if it's missing; only complain if MQTTWriter is actually used (#803). If it
+# *is* installed, check which version, so we know how to call it.
 try:
-    import paho.mqtt.client as mqtt  # import the client | $ pip installing paho-mqtt is necessary
+    import paho.mqtt.client as mqtt
     PAHO_ENABLED = True
 
     # Check which paho version is being used, so we know how to call it.
@@ -22,10 +22,17 @@ except ModuleNotFoundError:
     PAHO_ENABLED = False
 
 from logger.writers.writer import Writer  # noqa: E402
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
 
 class MQTTWriter(Writer):
-    """Write to paho-mqtt broker channel."""
+    """Write to paho-mqtt broker channel.
+
+    Requires the optional package paho-mqtt: pip install -e '.[mqtt]'
+    """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if PAHO_ENABLED else missing_package_message(
+        'MQTTWriter', 'paho-mqtt', 'mqtt')
 
     def __init__(self, broker, channel, client_name=None, qos=0, **kwargs):
         """
@@ -41,9 +48,8 @@ class MQTTWriter(Writer):
         """
         super().__init__(**kwargs)  # processes 'quiet' and type hints
 
-        if not PAHO_ENABLED:
-            raise ModuleNotFoundError('MQTTReader(): paho-mqtt is not installed. Please '
-                                      'try "pip install paho-mqtt" prior to use.')
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
         if qos not in [0, 1, 2]:
             raise ValueError('MQTTWriter parameter qos must be integer value 0, 1 or 2. '
                              f'Found type "{type(qos).__name__}", value "{qos}".')
@@ -71,8 +77,11 @@ class MQTTWriter(Writer):
     ############################
     def __del__(self):
         """Clean up the connection once finished"""
-        self.client.loop_stop()
-        self.client.disconnect()
+        # There's no client if the constructor failed, e.g. without paho-mqtt
+        client = getattr(self, 'client', None)
+        if client:
+            client.loop_stop()
+            client.disconnect()
 
     ############################
     def write(self, record: str):

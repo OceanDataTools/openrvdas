@@ -52,8 +52,11 @@ import time
 from typing import Union
 from logger.utils.das_record import DASRecord  # noqa: E402
 from logger.transforms.transform import Transform  # noqa: E402
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
-# Load the transform-specific packages we need
+# geopandas and shapely are optional packages (the 'geofence' extra). Don't
+# fail on import if they're missing; only complain if GeofenceTransform is
+# actually used (#803).
 import_errors = False
 try:
     import geopandas as gpd
@@ -80,7 +83,13 @@ class GeofenceTransform(Transform):
     """Class that reads lat/lon from passed records and compare to a geofence loaded at
     initialization time. Emit pre-defined messages if lat/lon transition between inside
     and outside of fence.
+
+    Requires the optional packages geopandas and shapely: pip install -e '.[geofence]'
     """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if GEOFENCE_ENABLED else missing_package_message(
+        'GeofenceTransform', ['geopandas', 'shapely'], 'geofence')
+
     def __init__(self,
                  latitude_field_name,
                  longitude_field_name,
@@ -117,11 +126,8 @@ class GeofenceTransform(Transform):
                 Optional number of seconds to wait between doing checks,
                 computation overhead
         """
-        # Only throw this error if user tries to actually use this code
-        if import_errors:
-            raise ImportError('GeofenceTransform requires installation of geopandas and '
-                              'shapely packages. Please run "pip install \'.[geofence]\'" '
-                              '(or "pip install geopandas shapely") and retry.')
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
 
         super().__init__(**kwargs)  # processes 'quiet' and type hints
 

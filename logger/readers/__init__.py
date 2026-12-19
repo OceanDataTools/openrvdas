@@ -5,6 +5,7 @@ from .composed_reader import ComposedReader
 from .database_reader import DatabaseReader
 from .logfile_reader import LogfileReader
 from .modbus_reader import ModBusTCPReader
+from .modbus_serial_reader import ModBusSerialReader
 from .mqtt_reader import MQTTReader
 from .network_reader import NetworkReader
 from .polled_serial_reader import PolledSerialReader

@@ -5,6 +5,7 @@ from .composed_writer import ComposedWriter
 from .database_writer import DatabaseWriter
 from .email_writer import EmailWriter
 from .file_writer import FileWriter
+from .google_sheets_writer import GoogleSheetsWriter
 from .influxdb_writer import InfluxDBWriter
 from .logfile_writer import LogfileWriter
 from .logger_manager_writer import LoggerManagerWriter

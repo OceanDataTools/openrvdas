@@ -34,7 +34,7 @@ Typical Usage
 
 Dependencies
 ------------
-- pymodbus (optional; raises RuntimeError if missing)
+- pymodbus (optional, the 'modbus' extra; raises ModuleNotFoundError if missing)
 - PyYAML
 - Standard Python libraries: logging, time, threading, sys, os.path
 '''
@@ -45,6 +45,8 @@ import yaml
 import time
 from threading import Lock
 
+# pymodbus is an optional package (the 'modbus' extra). Don't fail on import
+# if it's missing; only complain if ModBusSerialReader is actually used (#803).
 try:
     from pymodbus.client import ModbusSerialClient
     from pymodbus import ModbusException
@@ -53,13 +55,19 @@ except ModuleNotFoundError:
     MODBUS_MODULE_FOUND = False
 
 from logger.readers.reader import Reader  # noqa
+from logger.utils.optional_package import missing_package_message  # noqa: E402
 
 
 ###############################################################################
 class ModBusSerialReader(Reader):
     """
     Read data from Modbus RTU devices over a serial connection.
+
+    Requires the optional package pymodbus: pip install -e '.[modbus]'
     """
+    # Why this class can't be used here, or None if it can (#803)
+    MISSING_PACKAGE = None if MODBUS_MODULE_FOUND else missing_package_message(
+        'ModBusSerialReader', 'pymodbus', 'modbus')
 
     ############################
     def __init__(self,
@@ -122,11 +130,8 @@ class ModBusSerialReader(Reader):
         """
         super().__init__(encoding=encoding, encoding_errors=encoding_errors, **kwargs)
 
-        if not MODBUS_MODULE_FOUND:
-            raise RuntimeError(
-                "Modbus functionality not available. Install pymodbus: "
-                'pip install "pymodbus[serial]"'
-            )
+        if self.MISSING_PACKAGE:
+            raise ModuleNotFoundError(self.MISSING_PACKAGE)
 
         self._FUNCTION_MAP = {
             "holding_registers": "read_holding_registers",
@@ -371,7 +376,6 @@ class ModBusSerialReader(Reader):
         ]
         return self._encode_str(self.sep.join(text_values))
 
-
     ############################
     def read(self):
         """Read all configured polls and return a list of formatted records per slave.
@@ -405,13 +409,16 @@ class ModBusSerialReader(Reader):
                         try:
                             resp = func(address=start, count=count, unit=slave)
                             if resp is None or getattr(resp, "isError", lambda: False)():
-                                logging.warning("Failed to read slave=%d addr=%d:%d", slave, start, count)
+                                logging.warning("Failed to read slave=%d addr=%d:%d",
+                                                slave, start, count)
                                 readings.append([None] * count)
                             else:
                                 values = getattr(resp, "registers", getattr(resp, "bits", None))
                                 readings.append(values or [None] * count)
-                        except (ModbusException, OSError, ConnectionError, ValueError, AttributeError) as exc:
-                            logging.warning("Modbus read error slave=%d addr=%d:%d: %s", slave, start, count, exc)
+                        except (ModbusException, OSError, ConnectionError, ValueError,
+                                AttributeError) as exc:
+                            logging.warning("Modbus read error slave=%d addr=%d:%d: %s",
+                                            slave, start, count, exc)
                             readings.append([None] * count)
                             self._reset_client()
                             break
