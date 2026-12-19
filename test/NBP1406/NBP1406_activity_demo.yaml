@@ -1,0 +1,209 @@
+###########################################################
+###########################################################
+# Demo cruise definition for ActivityWriter: per-logger data activity
+# and deadman reporting (issue #765), built from the NBP1406 sample
+# cruise.
+#
+# Each logger's reader feeds an ActivityWriter through mirror_to. Once a
+# second the writer publishes status:activity:<logger> to the cached data
+# server:
+#
+#   {records, seconds_since_data, deadman_seconds, stale}
+#
+# With deadman_seconds set, it also logs a warning, to the logger's stderr
+# log, when the logger goes stale and when data resumes. The templates
+# below give deadman_seconds a null default, so it is off unless a logger
+# sets it. A logger in its 'off' config runs no ActivityWriter and
+# publishes nothing.
+#
+#   gyr1      5 Hz, no deadman_seconds: activity only, never stale.
+#   s330      ~8 Hz, deadman_seconds 5: stays fresh.
+#   knud      one record every ~10 s, deadman_seconds 15: stays fresh.
+#   pco2      one record every ~164 s, deadman_seconds 200: a slow sensor
+#             whose threshold covers its gaps.
+#   nav       two readers (gp02 and seap), each with its own mirror_to.
+#             Both feed one tally, so it publishes a single
+#             status:activity:nav record counting both.
+#   udp_gyr1  reads UDP port 6230, which nothing feeds by default, with
+#             deadman_seconds 10: stale ~10 s after it starts. Feed it by
+#             hand to see it resume:
+#
+#               logger/utils/simulate_data.py --udp 6230 \
+#                 --filebase test/NBP1406/data/gyr1/raw/NBP1406_gyr1
+#
+#             Stop the feed to see it go stale again after ~10 s.
+#
+# To watch what a logger publishes:
+#
+#   logger/listener/listen.py --cached_data status:activity:s330 --write_file -
+#
+# gyr1, s330, knud, pco2 and nav read the simulated serial ports created by
+#
+#   logger/utils/simulate_data.py --config test/NBP1406/simulate_NBP1406.yaml
+#
+# (the simulate:simulate_nbp supervisor task), so start it first. Don't
+# stop it to make them go quiet: it removes the simulated ports, and a
+# serial logger whose port has gone crashes rather than going stale. Use
+# udp_gyr1 for that.
+###########################################################
+cruise:
+  id: <<cruise>>
+  start: '<<cruise_start>>'
+  end: '<<cruise_end>>'
+
+###########################################################
+variables:
+  cruise: NBP1406
+  cruise_start: '2019-07-01'
+  cruise_end: '2019-12-31'
+
+  udp_destination: 255.255.255.255
+  raw_udp_port: 6224
+  data_server: localhost:8766
+
+  # Off unless a logger sets it.
+  deadman_seconds: null
+
+###########################################################
+# The contrib serial and UDP templates, cut down to their 'off' and 'net'
+# configs, with an ActivityWriter on each reader.
+logger_templates:
+  #################
+  serial_activity_logger_template:
+    configs:
+      'off': {}
+      net:
+        readers:
+        - class: SerialReader
+          kwargs:
+            baudrate: <<baud_rate>>
+            port: <<serial_port>>
+          mirror_to:
+            class: ActivityWriter
+            kwargs:
+              logger: <<logger>>
+              data_server: <<data_server>>
+              deadman_seconds: <<deadman_seconds>>
+        transforms:
+        - class: TimestampTransform
+        - class: PrefixTransform
+          kwargs:
+            prefix: <<logger>>
+        writers:
+        - class: UDPWriter
+          kwargs:
+            port: <<raw_udp_port>>
+            destination: <<udp_destination>>
+
+  #################
+  udp_activity_logger_template:
+    configs:
+      'off': {}
+      net:
+        readers:
+        - class: UDPReader
+          kwargs:
+            port: <<reader_udp_port>>
+          mirror_to:
+            class: ActivityWriter
+            kwargs:
+              logger: <<logger>>
+              data_server: <<data_server>>
+              deadman_seconds: <<deadman_seconds>>
+        transforms:
+        - class: TimestampTransform
+        - class: PrefixTransform
+          kwargs:
+            prefix: <<logger>>
+        writers:
+        - class: UDPWriter
+          kwargs:
+            port: <<raw_udp_port>>
+            destination: <<udp_destination>>
+
+  #################
+  # Two serial readers in one logger. Each reader has its own
+  # ActivityWriter; with the same logger name they share one tally.
+  two_serial_activity_logger_template:
+    configs:
+      'off': {}
+      net:
+        readers:
+        - class: SerialReader
+          kwargs:
+            baudrate: <<baud_rate_1>>
+            port: <<serial_port_1>>
+          mirror_to:
+            class: ActivityWriter
+            kwargs:
+              logger: <<logger>>
+              data_server: <<data_server>>
+              deadman_seconds: <<deadman_seconds>>
+        - class: SerialReader
+          kwargs:
+            baudrate: <<baud_rate_2>>
+            port: <<serial_port_2>>
+          mirror_to:
+            class: ActivityWriter
+            kwargs:
+              logger: <<logger>>
+              data_server: <<data_server>>
+              deadman_seconds: <<deadman_seconds>>
+        transforms:
+        - class: TimestampTransform
+        - class: PrefixTransform
+          kwargs:
+            prefix: <<logger>>
+        writers:
+        - class: UDPWriter
+          kwargs:
+            port: <<raw_udp_port>>
+            destination: <<udp_destination>>
+
+###########################################################
+loggers:
+  gyr1:
+    logger_template: serial_activity_logger_template
+    variables:
+      serial_port: /tmp/tty_gyr1
+      baud_rate: 4800
+  s330:
+    logger_template: serial_activity_logger_template
+    variables:
+      serial_port: /tmp/tty_s330
+      baud_rate: 9600
+      deadman_seconds: 5
+  knud:
+    logger_template: serial_activity_logger_template
+    variables:
+      serial_port: /tmp/tty_knud
+      baud_rate: 19200
+      deadman_seconds: 15
+  pco2:
+    logger_template: serial_activity_logger_template
+    variables:
+      serial_port: /tmp/tty_pco2
+      baud_rate: 9600
+      deadman_seconds: 200
+  nav:
+    logger_template: two_serial_activity_logger_template
+    variables:
+      serial_port_1: /tmp/tty_gp02
+      baud_rate_1: 4800
+      serial_port_2: /tmp/tty_seap
+      baud_rate_2: 9600
+      deadman_seconds: 5
+  udp_gyr1:
+    logger_template: udp_activity_logger_template
+    variables:
+      reader_udp_port: 6230
+      deadman_seconds: 10
+
+###########################################################
+default_mode: 'off'
+
+modes:
+  'off':
+    [gyr1-off, s330-off, knud-off, pco2-off, nav-off, udp_gyr1-off]
+  'on':
+    [gyr1-net, s330-net, knud-net, pco2-net, nav-net, udp_gyr1-net]
