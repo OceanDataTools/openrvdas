@@ -47,6 +47,8 @@ import time
 
 from pi1wire import Pi1Wire, UnsupportResponseException
 
+from logger.readers.reader import Reader  # noqa: E402
+
 
 ################################################################################
 def c_to_f(c):
@@ -55,7 +57,7 @@ def c_to_f(c):
 
 ################################################################################
 ################################################################################
-class OneWireReader():
+class OneWireReader(Reader):
     """
     Requires the package pi1wire: pip install pi1wire
     ```
@@ -64,7 +66,7 @@ class OneWireReader():
     """
     ############################
     def __init__(self, interval=0, temp_in_f=False,
-                 mac_addresses=None, sensor_missing_value=9999):
+                 mac_addresses=None, sensor_missing_value=9999, **kwargs):
         """
         ```
         interval
@@ -81,6 +83,8 @@ class OneWireReader():
                     can not be found.
         ```
         """
+        super().__init__(**kwargs)  # quiet, mirror_to, type hints
+
         self.interval = interval  # seconds between records
         self.temp_in_f = temp_in_f
         self.mac_addresses = mac_addresses

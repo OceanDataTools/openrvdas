@@ -11,10 +11,11 @@ import websockets
 
 from logger.utils.das_record import DASRecord  # noqa: E402
 from logger.utils.timestamp import timestamp  # noqa: E402
+from logger.readers.reader import Reader  # noqa: E402
 
 
 ################################################################################
-class SealogReader():
+class SealogReader(Reader):
     """Connect to a websocket served by a WebsocketWriter, and service read()
     requests from it.
     """
