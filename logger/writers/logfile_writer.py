@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Union
 from logger.utils.das_record import DASRecord  # noqa: E402
 from logger.utils import timestamp  # noqa: E402
+from logger.utils.base_module import close_components  # noqa: E402
 from logger.writers.writer import Writer  # noqa: E402
 from logger.writers.file_writer import FileWriter  # noqa: E402
 
@@ -363,6 +364,11 @@ class LogfileWriter(Writer):
 
         logging.warning('LogfileWriter.fetch_header() - no header match: "%s"', record)
         return ''
+
+    ############################
+    def close(self):
+        """Close the files we're writing, at shutdown (#786)."""
+        close_components(list(self.writer.values()))
 
     ############################
     def write(self, record: Union[str, DASRecord, dict]):

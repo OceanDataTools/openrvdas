@@ -139,6 +139,16 @@ class TextFileWriter(Writer):
             self.file.write(self.header)
 
     ############################
+    def close(self):
+        """Flush and close our file, at shutdown (#786). stdout is only
+        flushed."""
+        if self.file:
+            self.file.flush()
+            if self.file is not sys.stdout:
+                self.file.close()
+                self.file = None
+
+    ############################
     def write(self, record: Union[str, DASRecord]):
         """ Write out record, appending a newline at end."""
 

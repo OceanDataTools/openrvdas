@@ -92,6 +92,7 @@ class SocketReader(Reader):
 
     def close(self):
         """Clean up resources and potentially clean up the channel."""
+        super().close()  # our mirror_to writer, if any (#786)
         if not hasattr(self, 'sock') or self.sock is None:
             # Already closed
             return

@@ -6,8 +6,11 @@ import copy
 import importlib
 import logging
 import os
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import warnings
 from unittest import mock
@@ -227,6 +230,51 @@ class TestImportModule(unittest.TestCase):
                 ListenerFromLoggerConfig._import_module('contrib.some.driver')
         self.assertEqual(ctx.exception.name, 'somedep')
         self.assertEqual(mock_import.call_count, 1)  # no retry
+
+
+################################################################################
+class TestSigterm(unittest.TestCase):
+    """SIGTERM, which is how LoggerRunner stops a logger, stops it in an
+    orderly way: what its writers hold is written, not lost (#786)."""
+
+    def stop_with_sigterm(self, config_yaml, output):
+        """Run listen.py on config_yaml, feed it one line on stdin while
+        keeping stdin open, SIGTERM it, and return (exit code, output)."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_file = os.path.join(tmpdir, 'config.yaml')
+            out = os.path.join(tmpdir, output)
+            with open(config_file, 'w') as f:
+                f.write(config_yaml.replace('<<out>>', out))
+            process = subprocess.Popen(
+                [sys.executable, '-m', 'logger.listener.listen',
+                 '--config_file', config_file],
+                stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                cwd=os.path.dirname(os.path.dirname(os.path.dirname(
+                    os.path.dirname(os.path.abspath(__file__))))))
+            process.stdin.write(b'line one\n')
+            process.stdin.flush()
+            time.sleep(1.5)  # read and written, but held in a buffer
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=10)
+            process.stdin.close()
+            if not os.path.exists(out):
+                return process.returncode, ''
+            with open(out) as f:
+                return process.returncode, f.read()
+
+    def test_buffered_writer(self):
+        self.assertEqual(self.stop_with_sigterm("""
+readers: {class: TextFileReader}
+writers: {class: TextFileWriter, kwargs: {filename: <<out>>, flush: false}}
+""", 'out.txt'), (0, 'line one\n'))
+
+    def test_buffered_mirror_to_writer(self):
+        self.assertEqual(self.stop_with_sigterm("""
+readers:
+  class: TextFileReader
+  mirror_to: {class: TextFileWriter, kwargs: {filename: <<out>>, flush: false}}
+writers: {class: TextFileWriter, kwargs: {filename: /dev/null}}
+""", 'mirror.txt'), (0, 'line one\n'))
 
 
 ################################################################################

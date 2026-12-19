@@ -4,6 +4,7 @@ import logging
 import re
 
 from logger.utils import timestamp  # noqa: E402
+from logger.utils.base_module import close_components  # noqa: E402
 from logger.writers.writer import Writer  # noqa: E402
 from logger.writers.file_writer import FileWriter  # noqa: E402
 
@@ -79,6 +80,11 @@ class RegexLogfileWriter(Writer):
             }
         self.current_filename = {}
         self.writer = {}
+
+    ############################
+    def close(self):
+        """Close the files we're writing, at shutdown (#786)."""
+        close_components(list(self.writer.values()))
 
     ############################
     def write(self, record: str):

@@ -123,3 +123,15 @@ class Listener:
         except Exception:
             logging.exception('Listener %s received exception:', self.name)
             raise
+        finally:
+            self.close()
+
+    ############################
+    def close(self):
+        """Close the readers and writers when run() ends, however it ends
+        (EOF, quit(), or SIGTERM via listen.py): mirror_to writers write what
+        is queued for them, and writers flush what they hold (#786). Readers
+        first, since closing a reader can still hand records to a mirror_to
+        writer."""
+        self.reader.close()
+        self.writer.close()
