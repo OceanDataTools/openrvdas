@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 
 import logging
+import os
 import tempfile
 import time
 import unittest
 from unittest import mock
 
 from logger.listener.listen import ListenerFromLoggerConfig  # noqa: E402
+from logger.utils.read_config import expand_cruise_definition, read_config  # noqa: E402
 from logger.writers.activity_writer import ActivityWriter  # noqa: E402
 from logger.writers.writer import Writer  # noqa: E402
 
@@ -252,6 +254,34 @@ class TestActivityWriter(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual(activity_writer.tally.records, 3)
             self.assertEqual(activity_writer.tally.deadman_seconds, 10)
+
+    ############################
+    def test_nbp1406_demo(self):
+        """The demo cruise definition expands to an ActivityWriter on every
+        reader of every logger's 'net' config, with the deadman_seconds
+        the demo describes, and nothing in the 'off' configs.
+        """
+        demo = os.path.join(os.path.dirname(__file__), '../../NBP1406/NBP1406_activity_demo.yaml')
+        cruise = expand_cruise_definition(read_config(demo))
+        expected = {'gyr1': None, 's330': 5, 'knud': 15, 'pco2': 200,
+                    'nav': 5, 'udp_gyr1': 10}
+        self.assertEqual(set(cruise['loggers']), set(expected))
+
+        for logger, deadman_seconds in expected.items():
+            self.assertEqual(cruise['configs'][f'{logger}-off'], {})
+            readers = cruise['configs'][f'{logger}-net']['readers']
+            self.assertEqual(len(readers), 2 if logger == 'nav' else 1)
+            for reader in readers:
+                mirror = reader['mirror_to']
+                self.assertEqual(mirror['class'], 'ActivityWriter')
+                kwargs = dict(mirror['kwargs'])
+                self.assertEqual(kwargs['logger'], logger)
+                self.assertEqual(kwargs['deadman_seconds'], deadman_seconds)
+
+                # And the writer accepts those kwargs.
+                kwargs.pop('data_server')
+                self.writers.append(ActivityWriter(writer=ListWriter(), interval=NEVER,
+                                                   **kwargs))
 
 
 ################################################################################
