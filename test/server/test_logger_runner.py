@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import copy
 import logging
 import os
 import tempfile
@@ -8,6 +9,7 @@ import unittest
 import warnings
 
 from logger.readers.text_file_reader import TextFileReader  # noqa: E402
+from logger.utils.read_config import read_config  # noqa: E402
 from logger.writers.text_file_writer import TextFileWriter  # noqa: E402
 from server.logger_runner import (LoggerRunner, STDERR_MAX_BYTES,  # noqa: E402
                                   STDERR_BACKUP_COUNT)
@@ -212,6 +214,51 @@ class TestLoggerRunner(unittest.TestCase):
         self.assertFalse(runner.is_alive())
         self.assertFalse(runner.is_failed())
         runner.quit()
+
+    ############################
+    def test_small_floats_reach_the_logger(self):
+        """A small float in the config arrives as a float, not a string
+        (#785). JSON wrote 0.000001 as 1e-06, which the YAML loader that
+        reads the file took as the string '1e-06'; the Listener then wrote
+        one record and died computing its next sleep."""
+        config = copy.deepcopy(self.config)
+        config['interval'] = 0.000001
+
+        runner = LoggerRunner(config=config)
+        runner.start()
+        try:
+            self.assertEqual(read_config(runner.config_file_path)['interval'], 0.000001)
+            self._wait_for(lambda: self._dest_line_count() >= len(SAMPLE_DATA))
+            self.assertTrue(runner.is_alive())
+        finally:
+            runner.quit()
+
+    ############################
+    def test_restart_after_config_file_removed(self):
+        """A restart writes the config afresh, so a file removed while the
+        logger ran (e.g. by a temp-file cleaner) doesn't leave the restarted
+        logger with no config (#784)."""
+        runner = LoggerRunner(config=copy.deepcopy(self.config))
+        runner.start()
+        try:
+            self._wait_for(lambda: self._dest_line_count() >= len(SAMPLE_DATA))
+
+            # The file goes, then the logger dies as if it had crashed
+            first_path = runner.config_file_path
+            os.unlink(first_path)
+            runner.process.kill()
+            runner.process.wait(timeout=5)
+
+            runner.start()
+            self.assertTrue(os.path.exists(runner.config_file_path))
+            time.sleep(2)  # long enough for a logger with no config to exit
+            self.assertTrue(runner.is_alive())
+        finally:
+            runner.quit()
+
+        # quit() removes the file it wrote
+        self.assertIsNone(runner.config_file_path)
+        self.assertFalse(os.path.exists(first_path))
 
     ############################
     def test_stderr_capture(self):

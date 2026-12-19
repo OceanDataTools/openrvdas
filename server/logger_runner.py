@@ -47,7 +47,6 @@ create a network listener on port 6224 in yet another window:
   logger/listener/listen.py --network :6224
 ```
 """
-import json
 import logging
 import os
 import signal
@@ -55,6 +54,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import yaml
 
 from logging.handlers import RotatingFileHandler
 
@@ -219,16 +219,21 @@ class LoggerRunner:
             logging.info('Config for %s is not runnable; not starting.', self.name)
             return
 
-        # Write the config out where listen.py can read it. JSON is a
-        # subset of YAML, so read_config can parse it. Reuse the file on
-        # restarts; it's cleaned up in quit().
-        if not self.config_file_path:
-            config_name = self.config.get('name', self.name)
-            prefix = 'openrvdas_' + config_name.replace(os.sep, '_') + '_'
-            (fd, self.config_file_path) = tempfile.mkstemp(prefix=prefix,
-                                                           suffix='.yaml')
-            with os.fdopen(fd, 'w') as config_file:
-                json.dump(self.config, config_file)
+        # Write the config out where listen.py can read it, afresh on every
+        # start: a file kept from an earlier start may have been deleted
+        # since by a temp-file cleaner (RHEL's systemd-tmpfiles removes
+        # /tmp files left untouched for 10 days), and listen.py would then
+        # start with no config and exit (#784). Write it as YAML, which is
+        # what read_config parses it with: JSON writes 0.000001 as 1e-06,
+        # which YAML 1.1 reads as a string (#785). sort_keys=False keeps
+        # the config's own order.
+        self._remove_config_file()
+        config_name = self.config.get('name', self.name)
+        prefix = 'openrvdas_' + config_name.replace(os.sep, '_') + '_'
+        (fd, config_file_path) = tempfile.mkstemp(prefix=prefix, suffix='.yaml')
+        with os.fdopen(fd, 'w') as config_file:
+            yaml.safe_dump(self.config, config_file, sort_keys=False)
+        self.config_file_path = config_file_path
 
         cmd = [sys.executable, '-m', 'logger.listener.listen',
                '--config_file', self.config_file_path]
@@ -299,6 +304,16 @@ class LoggerRunner:
             print(line, file=sys.stderr)
 
     ############################
+    def _remove_config_file(self):
+        """Remove the config file written by the last start(), if any."""
+        if self.config_file_path:
+            try:
+                os.unlink(self.config_file_path)
+            except OSError:
+                pass  # already gone, e.g. removed by a temp-file cleaner
+            self.config_file_path = None
+
+    ############################
     def is_runnable(self):
         """Is this logger configuration runnable? (Or, e.g. does it just have
         a name and no readers/transforms/writers?)
@@ -342,12 +357,7 @@ class LoggerRunner:
             self.stderr_relay_thread = None
         if self.stderr_file_handler:
             self.stderr_file_handler.close()
-        if self.config_file_path:
-            try:
-                os.unlink(self.config_file_path)
-            except OSError:
-                pass
-            self.config_file_path = None
+        self._remove_config_file()
 
         self.process = None
         self.failed = False
