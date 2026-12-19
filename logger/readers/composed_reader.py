@@ -4,6 +4,7 @@ import logging
 import threading
 
 from logger.readers.reader import Reader  # noqa: E402
+from logger.utils.base_module import close_components  # noqa: E402
 
 # How long to a reader thread should lie dormant before shutting down
 # and counting on getting restarted again if/when needed. We need this
@@ -239,3 +240,10 @@ class ComposedReader(Reader):
                 if not record:
                     break
         return record
+
+    ############################
+    def close(self):
+        """Close our readers and transforms, e.g. so their mirror_to writers
+        write what's queued for them (#786)."""
+        close_components(self.readers + self.transforms)
+        super().close()

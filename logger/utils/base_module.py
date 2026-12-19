@@ -30,6 +30,7 @@ digest_record() are called, but with the default of quiet=False.
 import inspect
 import logging
 import threading
+import time
 import queue
 from typing import get_args
 
@@ -63,6 +64,44 @@ def get_method_type_hints(method):
                     for k, value in method_args.items()
                     }
     return method_types
+
+
+########################################
+# How long close() waits for a mirror_to writer to catch up on its queue,
+# and how long close_components() waits for components to close. Shutdown
+# has to fit in the 5 seconds LoggerRunner allows after SIGTERM (#786).
+MIRROR_CLOSE_TIMEOUT = 2
+CLOSE_TIMEOUT = 2
+
+
+def close_components(components, locks=None):
+    """Call close() on each of components that has one, at shutdown. They
+    close in parallel threads, so one slow to close (a network writer whose
+    server is down) doesn't hold up the rest, and an error closing one is
+    logged rather than raised. If locks is given, each component is closed
+    holding its lock, so it isn't closed in the middle of a write. Waits at
+    most CLOSE_TIMEOUT seconds."""
+    def close_one(component, lock):
+        try:
+            if lock:
+                with lock:
+                    component.close()
+            else:
+                component.close()
+        except Exception as e:
+            logging.warning('Error closing %s: %s', type(component).__name__, e)
+
+    threads = []
+    for i, component in enumerate(components):
+        if callable(getattr(component, 'close', None)):
+            lock = locks[i] if locks else None
+            thread = threading.Thread(target=close_one, args=(component, lock),
+                                      daemon=True)
+            thread.start()
+            threads.append(thread)
+    end_time = time.time() + CLOSE_TIMEOUT
+    for thread in threads:
+        thread.join(max(end_time - time.time(), 0))
 
 
 ################################################################################
@@ -168,6 +207,24 @@ class BaseModule:
                 self.mirror_to.write(record)
             except Exception as e:
                 logging.warning(f'Error writing to mirror_to: {e}')
+            finally:
+                self.mirror_queue.task_done()  # see close()
+
+    def close(self):
+        """Release what this component holds, at shutdown. By default, give
+        the mirror_to writer, if any, up to MIRROR_CLOSE_TIMEOUT seconds to
+        write the records still queued for it, then close it (#786). A
+        subclass that overrides close() should call super().close()."""
+        mirror_to = getattr(self, 'mirror_to', None)
+        if not mirror_to:
+            return
+        end_time = time.time() + MIRROR_CLOSE_TIMEOUT
+        while self.mirror_queue.unfinished_tasks and time.time() < end_time:
+            time.sleep(0.01)
+        if self.mirror_queue.unfinished_tasks:
+            logging.warning('%s closing with %d records not yet mirrored',
+                            type(self).__name__, self.mirror_queue.unfinished_tasks)
+        close_components([mirror_to])
 
     def _wrapped_read(self, *args, **kwargs):
         """Wrapped version of read() that intercepts records and sends

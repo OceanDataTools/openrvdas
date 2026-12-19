@@ -4,6 +4,7 @@ import logging
 import threading
 
 from logger.writers.writer import Writer  # noqa: E402
+from logger.utils.base_module import close_components  # noqa: E402
 
 
 class ComposedWriter(Writer):
@@ -119,3 +120,10 @@ class ComposedWriter(Writer):
             logging.error(e)
         if exceptions:
             raise exceptions[0]
+
+    ############################
+    def close(self):
+        """Close our transforms and writers (#786). Each writer is closed
+        holding its lock, so not in the middle of a write."""
+        close_components(self.transforms)
+        close_components(self.writers, locks=self.writer_lock)

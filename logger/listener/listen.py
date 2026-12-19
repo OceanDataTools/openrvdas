@@ -43,6 +43,7 @@ import inspect
 import logging
 import pprint
 import re
+import signal
 import sys
 
 from os.path import dirname, realpath
@@ -980,7 +981,18 @@ def main(argv=None):
 
     # Whichever way we create the listener, run it.
     listener = build_listener(argv, parser, parsed_args)
+    signal.signal(signal.SIGTERM, _stop_on_sigterm)
     listener.run()
+
+
+def _stop_on_sigterm(signum, frame):
+    """Turn SIGTERM - how LoggerRunner stops a logger - into the
+    KeyboardInterrupt that Listener.run() already handles, so the logger
+    stops in an orderly way and closes its readers and writers instead of
+    dying with their buffered output (#786). A second SIGTERM kills the
+    process outright."""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    raise KeyboardInterrupt
 
 
 ################################################################################

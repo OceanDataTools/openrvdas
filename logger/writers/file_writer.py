@@ -343,6 +343,16 @@ class FileWriter(Writer):
         return date_format
 
     ############################
+    def close(self):
+        """Flush and close our file, at shutdown (#786). stdout is only
+        flushed."""
+        if self.file:
+            self.file.flush()
+            if self.file is not sys.stdout:
+                self.file.close()
+                self.file = None
+
+    ############################
     def __del__(self):
         if hasattr(self, 'file') and self.file:
             self.file.close()
