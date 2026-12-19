@@ -254,6 +254,36 @@ create users and defaults `RVDAS_USER` to `${SUDO_USER:-$USER}`) — take the
 "user exists" branch. **Never key a feature off "when we create the user"; it
 will miss most installs.**
 
+### pip verifies certificates; proxies go through the system store
+
+Until #792 every pip call passed `--trusted-host pypi.org --trusted-host
+files.pythonhosted.org`, which skips certificate checks for those hosts. It
+dated from the first commit of the script, most likely for ships whose proxy
+replaces HTTPS certificates: pip before 24.2 checked only its own bundled
+certificates, so even a proxy certificate installed system-wide didn't help.
+Now:
+
+- No pip call skips verification. The one pip that may predate 24.2 is the one
+  a new venv starts with, so its self-upgrade gets `--cert <system bundle>`
+  from `pip_bootstrap_cert_args` (`/etc/ssl/certs/ca-certificates.crt` on
+  Debian/Ubuntu, `/etc/pki/tls/certs/ca-bundle.crt` on RHEL-family; nothing
+  on macOS, which has no bundle file). From 24.2 pip reads the system store
+  itself.
+- A site behind such a proxy adds the proxy's certificate to the system store,
+  or sets `PIP_CERT`. `pip_failure_hint` says so when the bootstrap fails.
+  **Don't put `--trusted-host` back** to make an install work somewhere; find
+  out what the proxy is doing.
+
+### git `safe.directory` names the checkout, never `*`
+
+The end of the script hands the tree to `RVDAS_USER`, so on a re-run git
+refuses to touch it unless the invoking user has marked it safe (FIPS systems
+need the same). `git_trust_openrvdas_dirs` adds the checkout and its two
+submodule paths, each once. Installers between #560 and #792 added
+`safe.directory '*'` on every run, which disables the ownership check for
+every repository the user touches and grew `~/.gitconfig` by a line per run;
+the helper removes that wildcard when it finds one, and says so.
+
 ### Nothing at runtime depends on venv activation
 
 Every program supervisord runs invokes the venv binaries by **absolute path**,

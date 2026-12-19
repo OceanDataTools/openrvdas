@@ -116,6 +116,62 @@ function os_release_field {
 
 ###########################################################################
 ###########################################################################
+# Tell git that the OpenRVDAS checkout $1 and its submodules are safe to
+# use when they belong to another user: the end of this script hands them
+# to RVDAS_USER, and FIPS systems complain otherwise. Names the paths
+# rather than '*', which installers before #792 added and which turns
+# git's ownership check off for every repository the user touches; a
+# wildcard left by one of them is removed.
+function git_trust_openrvdas_dirs {
+    local dir
+    for dir in "$1" "$1/web_backend" "$1/web_frontend"; do
+        if ! git config --global --get-all safe.directory 2>/dev/null | grep -qxF "$dir"; then
+            git config --global --add safe.directory "$dir"
+        fi
+    done
+    if git config --global --get-all safe.directory 2>/dev/null | grep -qxF '*'; then
+        echo "Removing safe.directory '*' from your global git config: an earlier"
+        echo "version of this installer added it, and it turns off git's ownership"
+        echo "check for every repository, not just this one."
+        git config --global --unset-all safe.directory '^\*$' || true
+    fi
+}
+
+###########################################################################
+###########################################################################
+# Arguments for the pip a new venv starts with. Before pip 24.2, pip
+# checked certificates against only its own bundled list, so a site whose
+# proxy replaces HTTPS certificates couldn't reach PyPI even with the
+# proxy's certificate in the system store. Point that first pip at the
+# system store; once upgraded, pip reads it by itself. Nothing is printed
+# if PIP_CERT is already set, or where there's no bundle file (macOS).
+function pip_bootstrap_cert_args {
+    if [ -n "${PIP_CERT:-}" ]; then
+        return
+    fi
+    local bundle
+    for bundle in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt; do
+        if [ -r "$bundle" ]; then
+            echo "--cert $bundle"
+            return
+        fi
+    done
+}
+
+# What to do when pip can't reach PyPI. Installers before #792 passed
+# --trusted-host, which skipped certificate checks altogether.
+function pip_failure_hint {
+    echo
+    echo "ERROR: pip couldn't install from PyPI (see above). If this machine reaches"
+    echo "the internet through a proxy that replaces HTTPS certificates, add the"
+    echo "proxy's certificate to the system store (update-ca-trust on RHEL-family"
+    echo "systems, update-ca-certificates on Debian/Ubuntu), or point pip at a"
+    echo "bundle that includes it before re-running this script:"
+    echo "    export PIP_CERT=/path/to/bundle.pem"
+}
+
+###########################################################################
+###########################################################################
 function get_os_type {
     if [[ `uname -s` == 'Darwin' ]];then
         OS_TYPE=MacOS
@@ -813,8 +869,7 @@ function install_openrvdas {
       sudo chown $(id -un) openrvdas
     fi
 
-    # If FIPS is active, we need this to prevent it from complaining
-    git config --global --add safe.directory ${INSTALL_ROOT}/openrvdas
+    git_trust_openrvdas_dirs "${INSTALL_ROOT}/openrvdas"
 
     if [ -e openrvdas/.git ] ; then   # If we've already got an installation
       cd openrvdas
@@ -833,7 +888,6 @@ function install_openrvdas {
         exit_gracefully
       fi
       git pull
-      git config --global --add safe.directory '*'
       git submodule update --init
     else                              # If we don't already have an installation
       sudo rm -rf openrvdas           # in case there's a non-git dir there
@@ -847,7 +901,6 @@ function install_openrvdas {
         exit_gracefully
       fi
       cd openrvdas
-      git config --global --add safe.directory '*'
       git submodule update --init
     fi
 
@@ -901,12 +954,12 @@ function setup_python_packages {
     echo "Installing Python packages - please enter sudo password if prompted."
     # For some reason, locked down RHEL8 boxes require sudo here, and require
     # us to execute pip via python. Lord love a duck...
-    venv/bin/python venv/bin/pip3 install \
-      --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-      --upgrade pip
-    venv/bin/python venv/bin/pip3 install \
-      --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-      wheel
+    # shellcheck disable=SC2046  # the cert args are meant to word-split
+    if ! venv/bin/python venv/bin/pip3 install $(pip_bootstrap_cert_args) --upgrade pip; then
+        pip_failure_hint
+        exit_gracefully
+    fi
+    venv/bin/python venv/bin/pip3 install wheel
 
     # On macOS ARM, uWSGI's build system can pick up a stale x86_64 OpenSSL
     # from /usr/local. Point it at Homebrew's arm64 OpenSSL explicitly.
@@ -921,9 +974,7 @@ function setup_python_packages {
     # itself pulls them in. This also registers the package so that direct
     # script invocation works without sys.path hacks.
     if [ -f pyproject.toml ]; then
-        venv/bin/python venv/bin/pip3 install \
-          --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-          -e .
+        venv/bin/python venv/bin/pip3 install -e .
 
         # uwsgi is an optional extra: it's the only web-stack dependency that
         # needs a C compiler, so logger-only (UI_TYPE=none) and React installs
@@ -934,9 +985,7 @@ function setup_python_packages {
             echo "Installing uwsgi for the Django web console."
             # uwsgi is built from source. If that fails, say why and stop here,
             # rather than leave pip's long traceback as the last thing shown.
-            if ! venv/bin/python venv/bin/pip3 install \
-                   --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-                   -e '.[web]'; then
+            if ! venv/bin/python venv/bin/pip3 install -e '.[web]'; then
                 echo
                 echo "ERROR: Building uwsgi for the Django web console failed (see above)."
                 echo "uwsgi is compiled during the install, so it needs a C compiler and"
@@ -1376,10 +1425,12 @@ ENVDEFAULTS
     fi
 
     "$BACKEND_PYTHON" -m venv "$BACKEND_VENV"
-    "$BACKEND_VENV/bin/pip" install --upgrade pip --quiet
-    "$BACKEND_VENV/bin/pip" install \
-        --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-        -r "$BACKEND_DIR/requirements.txt"
+    # shellcheck disable=SC2046  # the cert args are meant to word-split
+    if ! "$BACKEND_VENV/bin/pip" install $(pip_bootstrap_cert_args) --upgrade pip --quiet; then
+        pip_failure_hint
+        exit_gracefully
+    fi
+    "$BACKEND_VENV/bin/pip" install -r "$BACKEND_DIR/requirements.txt"
 
     # GET /api/v1/version reports the OpenRVDAS version via
     # logger/utils/read_version.py, which the backend imports through
@@ -1390,15 +1441,12 @@ ENVDEFAULTS
     # a spurious "dependency conflicts" ERROR for Django etc., which live in
     # the main venv. Keep this range in sync with setuptools_scm in the
     # top-level pyproject.toml.
-    "$BACKEND_VENV/bin/pip" install --quiet \
-        --trusted-host pypi.org --trusted-host files.pythonhosted.org \
-        "setuptools_scm>=8,<11"
+    "$BACKEND_VENV/bin/pip" install --quiet "setuptools_scm>=8,<11"
 
     # Install packages needed by async_fastapi_server_api into the main venv
     # so logger_manager can import them when using --database fastapi.
     echo "Installing FastAPI dependencies into main OpenRVDAS venv..."
     "${INSTALL_ROOT}/openrvdas/venv/bin/pip" install --quiet \
-        --trusted-host pypi.org --trusted-host files.pythonhosted.org \
         "fastapi>=0.135.0" "sqlalchemy>=2.0" "aiosqlite>=0.22" "greenlet>=3.2" \
         "pydantic>=2.0" "pydantic-settings>=2.0"
 
