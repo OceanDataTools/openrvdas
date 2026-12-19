@@ -51,6 +51,8 @@ import board
 import logging
 import time
 
+from logger.readers.reader import Reader  # noqa: E402
+
 
 ################################################################################
 def c_to_f(c):
@@ -64,7 +66,7 @@ def hpa_to_in(hpa):
 
 ################################################################################
 ################################################################################
-class BME280Reader():
+class BME280Reader(Reader):
     """
     Requires the package adafruit-circuitpython-bme280: pip install adafruit-circuitpython-bme280
     ```
@@ -73,7 +75,7 @@ class BME280Reader():
     ```
     """
     ############################
-    def __init__(self, interval=0, temp_in_f=False, pressure_in_inches=False):
+    def __init__(self, interval=0, temp_in_f=False, pressure_in_inches=False, **kwargs):
         """
         ```
         interval
@@ -84,6 +86,8 @@ class BME280Reader():
                     Return pressure in inches of mercury
         ```
         """
+        super().__init__(**kwargs)  # quiet, mirror_to, type hints
+
         self.interval = interval  # seconds between records
         self.temp_in_f = temp_in_f
         self.pressure_in_inches = pressure_in_inches

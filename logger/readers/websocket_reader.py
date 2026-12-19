@@ -17,11 +17,13 @@ except ImportError:
 
 WS_InvalidStatus = InvalidStatus
 
+from logger.readers.reader import Reader  # noqa: E402
+
 DEFAULT_SERVER_WEBSOCKET = 'localhost:8766'
 
 
 ################################################################################
-class WebsocketReader():
+class WebsocketReader(Reader):
     """Connect to a websocket served by a WebsocketWriter, and service read()
     requests from it.
     """

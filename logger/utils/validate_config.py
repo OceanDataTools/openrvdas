@@ -68,7 +68,7 @@ class ConfigValidator:
         'LogfileReader', 'ModBusTCPReader', 'ModBusSerialReader', 'MQTTReader',
         'NetworkReader', 'PolledSerialReader', 'RedisReader', 'SealogReader',
         'SerialReader', 'SocketReader', 'TCPReader', 'TextFileReader',
-        'TimeoutReader', 'UDPReader'
+        'TimeoutReader', 'UDPReader', 'WebsocketReader'
     }
 
     KNOWN_TRANSFORMS = {

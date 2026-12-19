@@ -10,9 +10,11 @@ from .mqtt_reader import MQTTReader
 from .network_reader import NetworkReader
 from .polled_serial_reader import PolledSerialReader
 from .redis_reader import RedisReader
+from .sealog_reader import SealogReader
 from .serial_reader import SerialReader
 from .tcp_reader import TCPReader
 from .text_file_reader import TextFileReader
 from .timeout_reader import TimeoutReader
 from .udp_reader import UDPReader
+from .websocket_reader import WebsocketReader
 from .socket_reader import SocketReader
