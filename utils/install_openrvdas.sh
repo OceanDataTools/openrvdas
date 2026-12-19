@@ -1940,34 +1940,6 @@ EOF
     sudo cp $TEMP_FILE $SIMULATE_FILE
 }
 
-###########################################################################
-###########################################################################
-# CentOS/RHEL ONLY - Configure SELinux for OpenRVDAS services
-function setup_selinux {
-    if [ $OS_TYPE == 'MacOS' ] || [ $OS_TYPE == 'Ubuntu' ]; then
-        return
-    fi
-
-    echo "#####################################################################"
-    echo "Configuring SELinux permissions for OpenRVDAS"
-
-    # The old way of enabling things...
-    # (sed -i -e 's/SELINUX=enforcing/SELINUX=permissive/g' /etc/selinux/config) || echo UNABLE TO UPDATE SELINUX! Continuing...
-
-    # Allow the web server process to make outbound network connections (needed
-    # for uWSGI/FastAPI to reach the CachedDataServer and other services).
-    setsebool -P nis_enabled 1
-    setsebool -P use_nfs_home_dirs 1
-    setsebool -P httpd_can_network_connect 1
-    semanage permissive -a httpd_t
-
-    # Label the CachedDataServer's port so httpd_t can connect to it.
-    semanage port -a -t http_port_t -p tcp ${CACHED_DATA_SERVER_PORT} 2>/dev/null || \
-        semanage port -m -t http_port_t -p tcp ${CACHED_DATA_SERVER_PORT}
-
-    echo "Done configuring SELinux permissions"
-}
-
 
 ###########################################################################
 ###########################################################################
@@ -2676,10 +2648,16 @@ setup_supervisor
 
 #########################################################################
 #########################################################################
-# CentOS/RHEL: always configure SELinux regardless of firewall choice.
-if [ $OS_TYPE == 'CentOS' ]; then
-    setup_selinux
-fi
+# There is deliberately no SELinux step. Every OpenRVDAS service, nginx
+# and uwsgi included, is started by supervisord, whose systemd unit has
+# no confined type, so they all run as unconfined_service_t and the httpd
+# policy never applies to them. The step that used to be here set three
+# httpd booleans, labeled the CDS port, and made the whole httpd_t domain
+# permissive: none of it affected OpenRVDAS, the last weakened the host,
+# and running it without sudo aborted every RHEL-family install made as
+# a normal user (#792). Checked on Rocky 9 with SELinux enforcing: the
+# Django UI, its static files and the /cds-ws websocket all work through
+# nginx with no denials, dontaudit rules included.
 
 # If we've been instructed to set up firewall, do so.
 if [ $INSTALL_FIREWALLD == 'yes' ]; then

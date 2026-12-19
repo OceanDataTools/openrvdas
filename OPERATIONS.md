@@ -246,6 +246,24 @@ real machines, not a green `bash -n`.**
 - Consequence: anything writing into the RVDAS user's home must go through
   `sudo -u "$RVDAS_USER"`, or it leaves root-owned files there.
 
+### SELinux never applies to OpenRVDAS's services — don't add a step for it
+
+On RHEL-family hosts every OpenRVDAS process, nginx and uwsgi included, is
+started by supervisord, whose systemd unit has no confined type, so they all
+run as `unconfined_service_t` (`ps -eo label,comm`). The httpd policy never
+sees them. Until #792 the script had a `setup_selinux` step that set three
+httpd booleans, labeled the CDS port and made the whole `httpd_t` domain
+permissive: none of it affected OpenRVDAS, the permissive domain weakened the
+host for nothing, and because it ran `setsebool`/`semanage` without `sudo`
+it **aborted every RHEL install run as a normal user** ("Cannot set persistent
+booleans, please try as root"), skipping the service start that follows.
+Checked on Rocky 9.8 with SELinux enforcing and `dontaudit` rules disabled:
+the Django UI, its static files and the `/cds-ws` websocket upgrade all work
+through nginx with zero AVC denials. If a site ever runs nginx under systemd
+instead of supervisord, that nginx *is* confined, and would need
+`httpd_can_network_connect` plus a label on the CDS port; that's the site's
+configuration to make, not the installer's.
+
 ### `create_user` usually doesn't create a user
 
 It calls `adduser` only when `id -u` fails. The common paths — re-runs,
