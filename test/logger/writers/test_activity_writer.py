@@ -23,9 +23,13 @@ class ListWriter(Writer):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.records = []
+        self.closed = False
 
     def write(self, record):
         self.records.append(record)
+
+    def close(self):
+        self.closed = True
 
 
 def activity(record, logger):
@@ -176,6 +180,60 @@ class TestActivityWriter(unittest.TestCase):
             second = self.make(deadman_seconds=20)
         self.assertEqual(second.tally.deadman_seconds, 10)
         self.assertIn('differs', logs.output[0])
+
+    ############################
+    def test_differing_interval_warns(self):
+        self.make(interval=1)
+        with self.assertLogs(level=logging.WARNING) as logs:
+            second = self.make(interval=5)
+        self.assertEqual(second.tally.interval, 1)
+        self.assertIn('interval 5.0 differs', logs.output[0])
+
+    ############################
+    def test_matching_settings_dont_warn(self):
+        self.make(deadman_seconds=10, interval=2)
+        with self.assertNoLogs(level=logging.WARNING):
+            self.make(deadman_seconds=10, interval=2)
+
+    ############################
+    def test_close_sends_last_report_and_closes_writer(self):
+        """At shutdown the last count and a resumed warning still go out."""
+        writer = self.make(deadman_seconds=5)
+        tally = writer.tally
+        tally.report()
+        tally.last_record = time.time() - 60   # stale...
+        with self.assertLogs(level=logging.WARNING):
+            tally.report()
+        writer.write('a record')                 # ...then data resumes
+        self.assertFalse(tally.writer.closed)
+
+        with self.assertLogs(level=logging.WARNING) as logs:
+            writer.close()
+        self.assertIn('data resumed', logs.output[0])
+        last = activity(tally.writer.records[-1], 'gyr1')
+        self.assertEqual(last['records'], 1)
+        self.assertFalse(last['stale'])
+        self.assertTrue(tally.writer.closed)
+        self.assertFalse(tally.thread.is_alive())
+
+    ############################
+    def test_close_waits_for_last_member(self):
+        first = self.make()
+        second = self.make()
+        first.close()
+        self.assertFalse(first.tally.writer.closed)
+        self.assertEqual(first.tally.writer.records, [])
+        second.close()
+        self.assertTrue(first.tally.writer.closed)
+        self.assertEqual(len(first.tally.writer.records), 1)
+
+    ############################
+    def test_writer_close_failure_is_logged(self):
+        writer = self.make()
+        writer.tally.writer.close = mock.Mock(side_effect=RuntimeError('boom'))
+        with self.assertLogs(level=logging.WARNING) as logs:
+            writer.close()
+        self.assertIn('failed to close', logs.output[0])
 
     ############################
     def test_quit_stops_reporting_after_last_member(self):

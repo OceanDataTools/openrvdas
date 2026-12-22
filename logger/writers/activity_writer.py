@@ -9,6 +9,11 @@ from logger.writers.writer import Writer  # noqa: E402
 from logger.writers.cached_data_writer import CachedDataWriter  # noqa: E402
 
 
+# How long stop() waits for a report in progress before giving up on the
+# last one.
+STOP_TIMEOUT = 2
+
+
 ################################################################################
 class _Tally:
     """The shared state behind every ActivityWriter for one logger in this
@@ -92,6 +97,29 @@ class _Tally:
     def _report_loop(self):
         while not self.quit_event.wait(self.interval):
             self.report()
+
+    ############################
+    def stop(self):
+        """Stop reporting: stop the report thread, send one last report, so
+        the final count and any stale/resumed warning aren't lost, and close
+        our client writer.
+        """
+        self.quit_event.set()
+        if self.thread.is_alive() and self.thread is not threading.current_thread():
+            self.thread.join(STOP_TIMEOUT)  # it may be in the middle of a report
+        if self.thread.is_alive():
+            logging.warning('ActivityWriter for %s: report thread still busy after '
+                            '%g seconds; skipping the last report', self.logger,
+                            STOP_TIMEOUT)
+        else:
+            self.report()
+        close = getattr(self.writer, 'close', None)
+        if callable(close):
+            try:
+                close()
+            except Exception as e:
+                logging.warning('ActivityWriter for %s failed to close its writer: %s',
+                                self.logger, e)
 
 
 ################################################################################
@@ -178,11 +206,15 @@ class ActivityWriter(Writer):
                 tally = _Tally(logger, writer, deadman_seconds, interval)
                 ActivityWriter._tallies[logger] = tally
                 tally.thread.start()
-            elif deadman_seconds != tally.deadman_seconds:
-                logging.warning('ActivityWriter for %s: deadman_seconds %s differs '
-                                'from the %s already in use; using %s',
-                                logger, deadman_seconds, tally.deadman_seconds,
-                                tally.deadman_seconds)
+            else:
+                # The first ActivityWriter for a logger sets these for all
+                for name, value, in_use in (
+                        ('deadman_seconds', deadman_seconds, tally.deadman_seconds),
+                        ('interval', interval, tally.interval)):
+                    if value != in_use:
+                        logging.warning('ActivityWriter for %s: %s %s differs from '
+                                        'the %s already in use; using %s',
+                                        logger, name, value, in_use, in_use)
             tally.members += 1
         self.tally = tally
 
@@ -213,7 +245,7 @@ class ActivityWriter(Writer):
     ############################
     def quit(self):
         """Stop counting. When the last ActivityWriter for this logger
-        quits, stop reporting.
+        quits, send a last report and stop reporting.
         """
         with ActivityWriter._tallies_lock:
             if self.closed:
@@ -224,8 +256,9 @@ class ActivityWriter(Writer):
                 return
             if ActivityWriter._tallies.get(self.logger) is self.tally:
                 del ActivityWriter._tallies[self.logger]
-        self.tally.quit_event.set()
+        self.tally.stop()
 
     ############################
     def close(self):
+        """Called when the logger shuts down; the same as quit()."""
         self.quit()
