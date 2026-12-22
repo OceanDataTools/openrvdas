@@ -1,5 +1,6 @@
 # flake8: noqa F401
 
+from .activity_writer import ActivityWriter
 from .cached_data_writer import CachedDataWriter
 from .composed_writer import ComposedWriter
 from .database_writer import DatabaseWriter
