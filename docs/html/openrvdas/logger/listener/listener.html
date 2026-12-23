@@ -60,6 +60,9 @@
                         <li>
                                 <a class="function" href="#Listener.run">run</a>
                         </li>
+                        <li>
+                                <a class="function" href="#Listener.close">close</a>
+                        </li>
                 </ul>
 
             </li>
@@ -211,6 +214,18 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../liste
 </span><span id="L-123"><a href="#L-123"><span class="linenos">123</span></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
 </span><span id="L-124"><a href="#L-124"><span class="linenos">124</span></a>            <span class="n">logging</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s1">'Listener </span><span class="si">%s</span><span class="s1"> received exception:'</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
 </span><span id="L-125"><a href="#L-125"><span class="linenos">125</span></a>            <span class="k">raise</span>
+</span><span id="L-126"><a href="#L-126"><span class="linenos">126</span></a>        <span class="k">finally</span><span class="p">:</span>
+</span><span id="L-127"><a href="#L-127"><span class="linenos">127</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="L-128"><a href="#L-128"><span class="linenos">128</span></a>
+</span><span id="L-129"><a href="#L-129"><span class="linenos">129</span></a>    <span class="c1">############################</span>
+</span><span id="L-130"><a href="#L-130"><span class="linenos">130</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-131"><a href="#L-131"><span class="linenos">131</span></a><span class="w">        </span><span class="sd">"""Close the readers and writers when run() ends, however it ends</span>
+</span><span id="L-132"><a href="#L-132"><span class="linenos">132</span></a><span class="sd">        (EOF, quit(), or SIGTERM via listen.py): mirror_to writers write what</span>
+</span><span id="L-133"><a href="#L-133"><span class="linenos">133</span></a><span class="sd">        is queued for them, and writers flush what they hold (#786). Readers</span>
+</span><span id="L-134"><a href="#L-134"><span class="linenos">134</span></a><span class="sd">        first, since closing a reader can still hand records to a mirror_to</span>
+</span><span id="L-135"><a href="#L-135"><span class="linenos">135</span></a><span class="sd">        writer."""</span>
+</span><span id="L-136"><a href="#L-136"><span class="linenos">136</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">reader</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="L-137"><a href="#L-137"><span class="linenos">137</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">writer</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </span></pre></div>
 
 
@@ -340,6 +355,18 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../liste
 </span><span id="Listener-124"><a href="#Listener-124"><span class="linenos">124</span></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
 </span><span id="Listener-125"><a href="#Listener-125"><span class="linenos">125</span></a>            <span class="n">logging</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s1">'Listener </span><span class="si">%s</span><span class="s1"> received exception:'</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
 </span><span id="Listener-126"><a href="#Listener-126"><span class="linenos">126</span></a>            <span class="k">raise</span>
+</span><span id="Listener-127"><a href="#Listener-127"><span class="linenos">127</span></a>        <span class="k">finally</span><span class="p">:</span>
+</span><span id="Listener-128"><a href="#Listener-128"><span class="linenos">128</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="Listener-129"><a href="#Listener-129"><span class="linenos">129</span></a>
+</span><span id="Listener-130"><a href="#Listener-130"><span class="linenos">130</span></a>    <span class="c1">############################</span>
+</span><span id="Listener-131"><a href="#Listener-131"><span class="linenos">131</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="Listener-132"><a href="#Listener-132"><span class="linenos">132</span></a><span class="w">        </span><span class="sd">"""Close the readers and writers when run() ends, however it ends</span>
+</span><span id="Listener-133"><a href="#Listener-133"><span class="linenos">133</span></a><span class="sd">        (EOF, quit(), or SIGTERM via listen.py): mirror_to writers write what</span>
+</span><span id="Listener-134"><a href="#Listener-134"><span class="linenos">134</span></a><span class="sd">        is queued for them, and writers flush what they hold (#786). Readers</span>
+</span><span id="Listener-135"><a href="#Listener-135"><span class="linenos">135</span></a><span class="sd">        first, since closing a reader can still hand records to a mirror_to</span>
+</span><span id="Listener-136"><a href="#Listener-136"><span class="linenos">136</span></a><span class="sd">        writer."""</span>
+</span><span id="Listener-137"><a href="#Listener-137"><span class="linenos">137</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">reader</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="Listener-138"><a href="#Listener-138"><span class="linenos">138</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">writer</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </span></pre></div>
 
 
@@ -595,12 +622,45 @@ to exit.</p>
 </span><span id="Listener.run-124"><a href="#Listener.run-124"><span class="linenos">124</span></a>        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
 </span><span id="Listener.run-125"><a href="#Listener.run-125"><span class="linenos">125</span></a>            <span class="n">logging</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s1">'Listener </span><span class="si">%s</span><span class="s1"> received exception:'</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
 </span><span id="Listener.run-126"><a href="#Listener.run-126"><span class="linenos">126</span></a>            <span class="k">raise</span>
+</span><span id="Listener.run-127"><a href="#Listener.run-127"><span class="linenos">127</span></a>        <span class="k">finally</span><span class="p">:</span>
+</span><span id="Listener.run-128"><a href="#Listener.run-128"><span class="linenos">128</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </span></pre></div>
 
 
             <div class="docstring"><p>Read/transform/write until either quit() is called in a separate
 thread, or ComposedReader returns None, indicating that all its
 component readers have returned EOF.</p>
+</div>
+
+
+                            </div>
+                            <div id="Listener.close" class="classattr">
+                                        <input id="Listener.close-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">close</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span></span><span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="Listener.close-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#Listener.close"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="Listener.close-131"><a href="#Listener.close-131"><span class="linenos">131</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="Listener.close-132"><a href="#Listener.close-132"><span class="linenos">132</span></a><span class="w">        </span><span class="sd">"""Close the readers and writers when run() ends, however it ends</span>
+</span><span id="Listener.close-133"><a href="#Listener.close-133"><span class="linenos">133</span></a><span class="sd">        (EOF, quit(), or SIGTERM via listen.py): mirror_to writers write what</span>
+</span><span id="Listener.close-134"><a href="#Listener.close-134"><span class="linenos">134</span></a><span class="sd">        is queued for them, and writers flush what they hold (#786). Readers</span>
+</span><span id="Listener.close-135"><a href="#Listener.close-135"><span class="linenos">135</span></a><span class="sd">        first, since closing a reader can still hand records to a mirror_to</span>
+</span><span id="Listener.close-136"><a href="#Listener.close-136"><span class="linenos">136</span></a><span class="sd">        writer."""</span>
+</span><span id="Listener.close-137"><a href="#Listener.close-137"><span class="linenos">137</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">reader</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="Listener.close-138"><a href="#Listener.close-138"><span class="linenos">138</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">writer</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Close the readers and writers when run() ends, however it ends
+(EOF, quit(), or SIGTERM via listen.py): mirror_to writers write what
+is queued for them, and writers flush what they hold (#786). Readers
+first, since closing a reader can still hand records to a mirror_to
+writer.</p>
 </div>
 
 

@@ -58,6 +58,9 @@
                                 <a class="variable" href="#TextFileWriter.file">file</a>
                         </li>
                         <li>
+                                <a class="function" href="#TextFileWriter.close">close</a>
+                        </li>
+                        <li>
                                 <a class="function" href="#TextFileWriter.write">write</a>
                         </li>
                 </ul>
@@ -227,25 +230,35 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 </span><span id="L-139"><a href="#L-139"><span class="linenos">139</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">header</span><span class="p">)</span>
 </span><span id="L-140"><a href="#L-140"><span class="linenos">140</span></a>
 </span><span id="L-141"><a href="#L-141"><span class="linenos">141</span></a>    <span class="c1">############################</span>
-</span><span id="L-142"><a href="#L-142"><span class="linenos">142</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">]):</span>
-</span><span id="L-143"><a href="#L-143"><span class="linenos">143</span></a><span class="w">        </span><span class="sd">""" Write out record, appending a newline at end."""</span>
-</span><span id="L-144"><a href="#L-144"><span class="linenos">144</span></a>
-</span><span id="L-145"><a href="#L-145"><span class="linenos">145</span></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">can_process_record</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># inherited from BaseModule()</span>
-</span><span id="L-146"><a href="#L-146"><span class="linenos">146</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">digest_record</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>           <span class="c1"># inherited from BaseModule()</span>
-</span><span id="L-147"><a href="#L-147"><span class="linenos">147</span></a>            <span class="k">return</span>
-</span><span id="L-148"><a href="#L-148"><span class="linenos">148</span></a>
-</span><span id="L-149"><a href="#L-149"><span class="linenos">149</span></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">):</span>
-</span><span id="L-150"><a href="#L-150"><span class="linenos">150</span></a>            <span class="n">record</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">as_json</span><span class="p">()</span>
-</span><span id="L-151"><a href="#L-151"><span class="linenos">151</span></a>
-</span><span id="L-152"><a href="#L-152"><span class="linenos">152</span></a>        <span class="c1"># If we're splitting by date, make sure that we're still writing</span>
-</span><span id="L-153"><a href="#L-153"><span class="linenos">153</span></a>        <span class="c1"># to the right file.</span>
-</span><span id="L-154"><a href="#L-154"><span class="linenos">154</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_by_date</span><span class="p">:</span>
-</span><span id="L-155"><a href="#L-155"><span class="linenos">155</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_set_file</span><span class="p">()</span>
-</span><span id="L-156"><a href="#L-156"><span class="linenos">156</span></a>
-</span><span id="L-157"><a href="#L-157"><span class="linenos">157</span></a>        <span class="c1"># Write the record and flush if requested</span>
-</span><span id="L-158"><a href="#L-158"><span class="linenos">158</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
-</span><span id="L-159"><a href="#L-159"><span class="linenos">159</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flush</span><span class="p">:</span>
-</span><span id="L-160"><a href="#L-160"><span class="linenos">160</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+</span><span id="L-142"><a href="#L-142"><span class="linenos">142</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-143"><a href="#L-143"><span class="linenos">143</span></a><span class="w">        </span><span class="sd">"""Flush and close our file, at shutdown (#786). stdout is only</span>
+</span><span id="L-144"><a href="#L-144"><span class="linenos">144</span></a><span class="sd">        flushed."""</span>
+</span><span id="L-145"><a href="#L-145"><span class="linenos">145</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="p">:</span>
+</span><span id="L-146"><a href="#L-146"><span class="linenos">146</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+</span><span id="L-147"><a href="#L-147"><span class="linenos">147</span></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="p">:</span>
+</span><span id="L-148"><a href="#L-148"><span class="linenos">148</span></a>                <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="L-149"><a href="#L-149"><span class="linenos">149</span></a>                <span class="bp">self</span><span class="o">.</span><span class="n">file</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="L-150"><a href="#L-150"><span class="linenos">150</span></a>
+</span><span id="L-151"><a href="#L-151"><span class="linenos">151</span></a>    <span class="c1">############################</span>
+</span><span id="L-152"><a href="#L-152"><span class="linenos">152</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">]):</span>
+</span><span id="L-153"><a href="#L-153"><span class="linenos">153</span></a><span class="w">        </span><span class="sd">""" Write out record, appending a newline at end."""</span>
+</span><span id="L-154"><a href="#L-154"><span class="linenos">154</span></a>
+</span><span id="L-155"><a href="#L-155"><span class="linenos">155</span></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">can_process_record</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># inherited from BaseModule()</span>
+</span><span id="L-156"><a href="#L-156"><span class="linenos">156</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">digest_record</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>           <span class="c1"># inherited from BaseModule()</span>
+</span><span id="L-157"><a href="#L-157"><span class="linenos">157</span></a>            <span class="k">return</span>
+</span><span id="L-158"><a href="#L-158"><span class="linenos">158</span></a>
+</span><span id="L-159"><a href="#L-159"><span class="linenos">159</span></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">):</span>
+</span><span id="L-160"><a href="#L-160"><span class="linenos">160</span></a>            <span class="n">record</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">as_json</span><span class="p">()</span>
+</span><span id="L-161"><a href="#L-161"><span class="linenos">161</span></a>
+</span><span id="L-162"><a href="#L-162"><span class="linenos">162</span></a>        <span class="c1"># If we're splitting by date, make sure that we're still writing</span>
+</span><span id="L-163"><a href="#L-163"><span class="linenos">163</span></a>        <span class="c1"># to the right file.</span>
+</span><span id="L-164"><a href="#L-164"><span class="linenos">164</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_by_date</span><span class="p">:</span>
+</span><span id="L-165"><a href="#L-165"><span class="linenos">165</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_set_file</span><span class="p">()</span>
+</span><span id="L-166"><a href="#L-166"><span class="linenos">166</span></a>
+</span><span id="L-167"><a href="#L-167"><span class="linenos">167</span></a>        <span class="c1"># Write the record and flush if requested</span>
+</span><span id="L-168"><a href="#L-168"><span class="linenos">168</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+</span><span id="L-169"><a href="#L-169"><span class="linenos">169</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flush</span><span class="p">:</span>
+</span><span id="L-170"><a href="#L-170"><span class="linenos">170</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </span></pre></div>
 
 
@@ -391,25 +404,35 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 </span><span id="TextFileWriter-140"><a href="#TextFileWriter-140"><span class="linenos">140</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">header</span><span class="p">)</span>
 </span><span id="TextFileWriter-141"><a href="#TextFileWriter-141"><span class="linenos">141</span></a>
 </span><span id="TextFileWriter-142"><a href="#TextFileWriter-142"><span class="linenos">142</span></a>    <span class="c1">############################</span>
-</span><span id="TextFileWriter-143"><a href="#TextFileWriter-143"><span class="linenos">143</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">]):</span>
-</span><span id="TextFileWriter-144"><a href="#TextFileWriter-144"><span class="linenos">144</span></a><span class="w">        </span><span class="sd">""" Write out record, appending a newline at end."""</span>
-</span><span id="TextFileWriter-145"><a href="#TextFileWriter-145"><span class="linenos">145</span></a>
-</span><span id="TextFileWriter-146"><a href="#TextFileWriter-146"><span class="linenos">146</span></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">can_process_record</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># inherited from BaseModule()</span>
-</span><span id="TextFileWriter-147"><a href="#TextFileWriter-147"><span class="linenos">147</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">digest_record</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>           <span class="c1"># inherited from BaseModule()</span>
-</span><span id="TextFileWriter-148"><a href="#TextFileWriter-148"><span class="linenos">148</span></a>            <span class="k">return</span>
-</span><span id="TextFileWriter-149"><a href="#TextFileWriter-149"><span class="linenos">149</span></a>
-</span><span id="TextFileWriter-150"><a href="#TextFileWriter-150"><span class="linenos">150</span></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">):</span>
-</span><span id="TextFileWriter-151"><a href="#TextFileWriter-151"><span class="linenos">151</span></a>            <span class="n">record</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">as_json</span><span class="p">()</span>
-</span><span id="TextFileWriter-152"><a href="#TextFileWriter-152"><span class="linenos">152</span></a>
-</span><span id="TextFileWriter-153"><a href="#TextFileWriter-153"><span class="linenos">153</span></a>        <span class="c1"># If we're splitting by date, make sure that we're still writing</span>
-</span><span id="TextFileWriter-154"><a href="#TextFileWriter-154"><span class="linenos">154</span></a>        <span class="c1"># to the right file.</span>
-</span><span id="TextFileWriter-155"><a href="#TextFileWriter-155"><span class="linenos">155</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_by_date</span><span class="p">:</span>
-</span><span id="TextFileWriter-156"><a href="#TextFileWriter-156"><span class="linenos">156</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_set_file</span><span class="p">()</span>
-</span><span id="TextFileWriter-157"><a href="#TextFileWriter-157"><span class="linenos">157</span></a>
-</span><span id="TextFileWriter-158"><a href="#TextFileWriter-158"><span class="linenos">158</span></a>        <span class="c1"># Write the record and flush if requested</span>
-</span><span id="TextFileWriter-159"><a href="#TextFileWriter-159"><span class="linenos">159</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
-</span><span id="TextFileWriter-160"><a href="#TextFileWriter-160"><span class="linenos">160</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flush</span><span class="p">:</span>
-</span><span id="TextFileWriter-161"><a href="#TextFileWriter-161"><span class="linenos">161</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+</span><span id="TextFileWriter-143"><a href="#TextFileWriter-143"><span class="linenos">143</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="TextFileWriter-144"><a href="#TextFileWriter-144"><span class="linenos">144</span></a><span class="w">        </span><span class="sd">"""Flush and close our file, at shutdown (#786). stdout is only</span>
+</span><span id="TextFileWriter-145"><a href="#TextFileWriter-145"><span class="linenos">145</span></a><span class="sd">        flushed."""</span>
+</span><span id="TextFileWriter-146"><a href="#TextFileWriter-146"><span class="linenos">146</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="p">:</span>
+</span><span id="TextFileWriter-147"><a href="#TextFileWriter-147"><span class="linenos">147</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+</span><span id="TextFileWriter-148"><a href="#TextFileWriter-148"><span class="linenos">148</span></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="p">:</span>
+</span><span id="TextFileWriter-149"><a href="#TextFileWriter-149"><span class="linenos">149</span></a>                <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="TextFileWriter-150"><a href="#TextFileWriter-150"><span class="linenos">150</span></a>                <span class="bp">self</span><span class="o">.</span><span class="n">file</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="TextFileWriter-151"><a href="#TextFileWriter-151"><span class="linenos">151</span></a>
+</span><span id="TextFileWriter-152"><a href="#TextFileWriter-152"><span class="linenos">152</span></a>    <span class="c1">############################</span>
+</span><span id="TextFileWriter-153"><a href="#TextFileWriter-153"><span class="linenos">153</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">]):</span>
+</span><span id="TextFileWriter-154"><a href="#TextFileWriter-154"><span class="linenos">154</span></a><span class="w">        </span><span class="sd">""" Write out record, appending a newline at end."""</span>
+</span><span id="TextFileWriter-155"><a href="#TextFileWriter-155"><span class="linenos">155</span></a>
+</span><span id="TextFileWriter-156"><a href="#TextFileWriter-156"><span class="linenos">156</span></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">can_process_record</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># inherited from BaseModule()</span>
+</span><span id="TextFileWriter-157"><a href="#TextFileWriter-157"><span class="linenos">157</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">digest_record</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>           <span class="c1"># inherited from BaseModule()</span>
+</span><span id="TextFileWriter-158"><a href="#TextFileWriter-158"><span class="linenos">158</span></a>            <span class="k">return</span>
+</span><span id="TextFileWriter-159"><a href="#TextFileWriter-159"><span class="linenos">159</span></a>
+</span><span id="TextFileWriter-160"><a href="#TextFileWriter-160"><span class="linenos">160</span></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">):</span>
+</span><span id="TextFileWriter-161"><a href="#TextFileWriter-161"><span class="linenos">161</span></a>            <span class="n">record</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">as_json</span><span class="p">()</span>
+</span><span id="TextFileWriter-162"><a href="#TextFileWriter-162"><span class="linenos">162</span></a>
+</span><span id="TextFileWriter-163"><a href="#TextFileWriter-163"><span class="linenos">163</span></a>        <span class="c1"># If we're splitting by date, make sure that we're still writing</span>
+</span><span id="TextFileWriter-164"><a href="#TextFileWriter-164"><span class="linenos">164</span></a>        <span class="c1"># to the right file.</span>
+</span><span id="TextFileWriter-165"><a href="#TextFileWriter-165"><span class="linenos">165</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_by_date</span><span class="p">:</span>
+</span><span id="TextFileWriter-166"><a href="#TextFileWriter-166"><span class="linenos">166</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_set_file</span><span class="p">()</span>
+</span><span id="TextFileWriter-167"><a href="#TextFileWriter-167"><span class="linenos">167</span></a>
+</span><span id="TextFileWriter-168"><a href="#TextFileWriter-168"><span class="linenos">168</span></a>        <span class="c1"># Write the record and flush if requested</span>
+</span><span id="TextFileWriter-169"><a href="#TextFileWriter-169"><span class="linenos">169</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+</span><span id="TextFileWriter-170"><a href="#TextFileWriter-170"><span class="linenos">170</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flush</span><span class="p">:</span>
+</span><span id="TextFileWriter-171"><a href="#TextFileWriter-171"><span class="linenos">171</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </span></pre></div>
 
 
@@ -598,6 +621,34 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
     
 
                             </div>
+                            <div id="TextFileWriter.close" class="classattr">
+                                        <input id="TextFileWriter.close-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">close</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span></span><span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="TextFileWriter.close-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#TextFileWriter.close"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="TextFileWriter.close-143"><a href="#TextFileWriter.close-143"><span class="linenos">143</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="TextFileWriter.close-144"><a href="#TextFileWriter.close-144"><span class="linenos">144</span></a><span class="w">        </span><span class="sd">"""Flush and close our file, at shutdown (#786). stdout is only</span>
+</span><span id="TextFileWriter.close-145"><a href="#TextFileWriter.close-145"><span class="linenos">145</span></a><span class="sd">        flushed."""</span>
+</span><span id="TextFileWriter.close-146"><a href="#TextFileWriter.close-146"><span class="linenos">146</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="p">:</span>
+</span><span id="TextFileWriter.close-147"><a href="#TextFileWriter.close-147"><span class="linenos">147</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+</span><span id="TextFileWriter.close-148"><a href="#TextFileWriter.close-148"><span class="linenos">148</span></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="p">:</span>
+</span><span id="TextFileWriter.close-149"><a href="#TextFileWriter.close-149"><span class="linenos">149</span></a>                <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</span><span id="TextFileWriter.close-150"><a href="#TextFileWriter.close-150"><span class="linenos">150</span></a>                <span class="bp">self</span><span class="o">.</span><span class="n">file</span> <span class="o">=</span> <span class="kc">None</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Flush and close our file, at shutdown (#786). stdout is only
+flushed.</p>
+</div>
+
+
+                            </div>
                             <div id="TextFileWriter.write" class="classattr">
                                         <input id="TextFileWriter.write-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
 <div class="attr function">
@@ -609,25 +660,25 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 
     </div>
     <a class="headerlink" href="#TextFileWriter.write"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="TextFileWriter.write-143"><a href="#TextFileWriter.write-143"><span class="linenos">143</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">]):</span>
-</span><span id="TextFileWriter.write-144"><a href="#TextFileWriter.write-144"><span class="linenos">144</span></a><span class="w">        </span><span class="sd">""" Write out record, appending a newline at end."""</span>
-</span><span id="TextFileWriter.write-145"><a href="#TextFileWriter.write-145"><span class="linenos">145</span></a>
-</span><span id="TextFileWriter.write-146"><a href="#TextFileWriter.write-146"><span class="linenos">146</span></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">can_process_record</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># inherited from BaseModule()</span>
-</span><span id="TextFileWriter.write-147"><a href="#TextFileWriter.write-147"><span class="linenos">147</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">digest_record</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>           <span class="c1"># inherited from BaseModule()</span>
-</span><span id="TextFileWriter.write-148"><a href="#TextFileWriter.write-148"><span class="linenos">148</span></a>            <span class="k">return</span>
-</span><span id="TextFileWriter.write-149"><a href="#TextFileWriter.write-149"><span class="linenos">149</span></a>
-</span><span id="TextFileWriter.write-150"><a href="#TextFileWriter.write-150"><span class="linenos">150</span></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">):</span>
-</span><span id="TextFileWriter.write-151"><a href="#TextFileWriter.write-151"><span class="linenos">151</span></a>            <span class="n">record</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">as_json</span><span class="p">()</span>
-</span><span id="TextFileWriter.write-152"><a href="#TextFileWriter.write-152"><span class="linenos">152</span></a>
-</span><span id="TextFileWriter.write-153"><a href="#TextFileWriter.write-153"><span class="linenos">153</span></a>        <span class="c1"># If we're splitting by date, make sure that we're still writing</span>
-</span><span id="TextFileWriter.write-154"><a href="#TextFileWriter.write-154"><span class="linenos">154</span></a>        <span class="c1"># to the right file.</span>
-</span><span id="TextFileWriter.write-155"><a href="#TextFileWriter.write-155"><span class="linenos">155</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_by_date</span><span class="p">:</span>
-</span><span id="TextFileWriter.write-156"><a href="#TextFileWriter.write-156"><span class="linenos">156</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_set_file</span><span class="p">()</span>
-</span><span id="TextFileWriter.write-157"><a href="#TextFileWriter.write-157"><span class="linenos">157</span></a>
-</span><span id="TextFileWriter.write-158"><a href="#TextFileWriter.write-158"><span class="linenos">158</span></a>        <span class="c1"># Write the record and flush if requested</span>
-</span><span id="TextFileWriter.write-159"><a href="#TextFileWriter.write-159"><span class="linenos">159</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
-</span><span id="TextFileWriter.write-160"><a href="#TextFileWriter.write-160"><span class="linenos">160</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flush</span><span class="p">:</span>
-</span><span id="TextFileWriter.write-161"><a href="#TextFileWriter.write-161"><span class="linenos">161</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="TextFileWriter.write-153"><a href="#TextFileWriter.write-153"><span class="linenos">153</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">]):</span>
+</span><span id="TextFileWriter.write-154"><a href="#TextFileWriter.write-154"><span class="linenos">154</span></a><span class="w">        </span><span class="sd">""" Write out record, appending a newline at end."""</span>
+</span><span id="TextFileWriter.write-155"><a href="#TextFileWriter.write-155"><span class="linenos">155</span></a>
+</span><span id="TextFileWriter.write-156"><a href="#TextFileWriter.write-156"><span class="linenos">156</span></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">can_process_record</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># inherited from BaseModule()</span>
+</span><span id="TextFileWriter.write-157"><a href="#TextFileWriter.write-157"><span class="linenos">157</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">digest_record</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>           <span class="c1"># inherited from BaseModule()</span>
+</span><span id="TextFileWriter.write-158"><a href="#TextFileWriter.write-158"><span class="linenos">158</span></a>            <span class="k">return</span>
+</span><span id="TextFileWriter.write-159"><a href="#TextFileWriter.write-159"><span class="linenos">159</span></a>
+</span><span id="TextFileWriter.write-160"><a href="#TextFileWriter.write-160"><span class="linenos">160</span></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">DASRecord</span><span class="p">):</span>
+</span><span id="TextFileWriter.write-161"><a href="#TextFileWriter.write-161"><span class="linenos">161</span></a>            <span class="n">record</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">as_json</span><span class="p">()</span>
+</span><span id="TextFileWriter.write-162"><a href="#TextFileWriter.write-162"><span class="linenos">162</span></a>
+</span><span id="TextFileWriter.write-163"><a href="#TextFileWriter.write-163"><span class="linenos">163</span></a>        <span class="c1"># If we're splitting by date, make sure that we're still writing</span>
+</span><span id="TextFileWriter.write-164"><a href="#TextFileWriter.write-164"><span class="linenos">164</span></a>        <span class="c1"># to the right file.</span>
+</span><span id="TextFileWriter.write-165"><a href="#TextFileWriter.write-165"><span class="linenos">165</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_by_date</span><span class="p">:</span>
+</span><span id="TextFileWriter.write-166"><a href="#TextFileWriter.write-166"><span class="linenos">166</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_set_file</span><span class="p">()</span>
+</span><span id="TextFileWriter.write-167"><a href="#TextFileWriter.write-167"><span class="linenos">167</span></a>
+</span><span id="TextFileWriter.write-168"><a href="#TextFileWriter.write-168"><span class="linenos">168</span></a>        <span class="c1"># Write the record and flush if requested</span>
+</span><span id="TextFileWriter.write-169"><a href="#TextFileWriter.write-169"><span class="linenos">169</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+</span><span id="TextFileWriter.write-170"><a href="#TextFileWriter.write-170"><span class="linenos">170</span></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flush</span><span class="p">:</span>
+</span><span id="TextFileWriter.write-171"><a href="#TextFileWriter.write-171"><span class="linenos">171</span></a>            <span class="bp">self</span><span class="o">.</span><span class="n">file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </span></pre></div>
 
 
