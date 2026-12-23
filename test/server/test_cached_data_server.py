@@ -13,6 +13,7 @@ import warnings
 import websockets
 
 from server.cached_data_server import (CachedDataServer, RecordCache,  # noqa: E402
+                                       STATUS_FIELD_MAX_RECORDS,
                                        _WEBSOCKETS_HAS_HTTP11)
 
 # Django 3 doesn't play nicely when mixing sync and async, so when we
@@ -346,6 +347,58 @@ class TestCachedDataServer(unittest.TestCase):
         self.assertEqual(cache.data['scalars'], [(100, 1), (100, 2), (100, 3)])
         self.assertEqual(cache.data['pairs'], [(90, 'a'), (95, 'b')])
         self.assertEqual(cache.data['mixed'], [(90, 'a'), (100, 'b')])
+
+    ############################
+    def test_status_fields_trimmed_on_arrival(self):
+        """status:* fields keep only their latest few values; others keep
+        everything until cleanup() trims them (#814)."""
+        cache = RecordCache()
+        count = STATUS_FIELD_MAX_RECORDS * 3
+        for i in range(count):
+            cache.cache_record({'timestamp': 1000 + i,
+                                'fields': {'status:logger_status': {'n': i},
+                                           'status:activity:gyr1': {'records': i},
+                                           'S330Speed': i}})
+        for field in ('status:logger_status', 'status:activity:gyr1'):
+            kept = cache.data[field]
+            self.assertEqual(len(kept), STATUS_FIELD_MAX_RECORDS)
+            self.assertEqual(kept[0][0], 1000 + count - STATUS_FIELD_MAX_RECORDS)
+            self.assertEqual(kept[-1][0], 1000 + count - 1)
+        self.assertEqual(len(cache.data['S330Speed']), count)
+
+    ############################
+    def test_list_of_status_values_trimmed(self):
+        """A list of values for a status:* field is trimmed too."""
+        cache = RecordCache()
+        values = [(1000 + i, i) for i in range(STATUS_FIELD_MAX_RECORDS + 5)]
+        cache.cache_record({'fields': {'status:file_update': values}})
+        self.assertEqual(cache.data['status:file_update'],
+                         values[-STATUS_FIELD_MAX_RECORDS:])
+
+    ############################
+    def test_latest_status_still_served(self):
+        """A seconds -1 subscriber still gets the latest status:* value."""
+        WEBSOCKET_PORT = 8776
+        cds = CachedDataServer(port=WEBSOCKET_PORT)
+        for i in range(STATUS_FIELD_MAX_RECORDS * 2):
+            cds.cache_record({'timestamp': 1000 + i,
+                              'fields': {'status:cruise_mode': {'mode': i}}})
+
+        async def run_test():
+            await asyncio.sleep(0.1)
+            async with websockets.connect('ws://localhost:%d' % WEBSOCKET_PORT) as ws:
+                await ws.send(json.dumps({
+                    'type': 'subscribe', 'interval': 0.2,
+                    'fields': {'status:cruise_mode': {'seconds': -1}}}))
+                await ws.recv()
+                await ws.send(json.dumps({'type': 'ready'}))
+                data = json.loads(await ws.recv())['data']
+                self.assertEqual(data['status:cruise_mode'],
+                                 [[1000 + STATUS_FIELD_MAX_RECORDS * 2 - 1,
+                                   {'mode': STATUS_FIELD_MAX_RECORDS * 2 - 1}]])
+
+        asyncio.new_event_loop().run_until_complete(run_test())
+        time.sleep(1)
 
     ############################
     def test_disk_cache(self):
