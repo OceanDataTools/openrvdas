@@ -19,6 +19,27 @@ from logger.writers.writer import Writer  # noqa: E402
 from logger.utils.das_record import DASRecord  # noqa: E402
 
 
+def redact_credentials(address):
+    """Return a data server address with any credentials in it hidden, for
+    logging: 'ship1:secret@host:443/path' -> 'ship1:***@host:443/path'. With
+    no ':' in the part before the '@', all of it is hidden, since it may be a
+    token. Log messages reach the logger's stderr file, the CachedDataServer
+    and the web UI (#762)."""
+    userinfo, at, rest = address.rpartition('@')
+    if not at:
+        return address
+    user, colon, _ = userinfo.partition(':')
+    return f'{user}:***@{rest}' if colon else f'***@{rest}'
+
+
+# The websockets library logs every handshake header at DEBUG, including the
+# Authorization header it builds from credentials in the address (base64 of
+# 'user:password'). Our connections log through this logger instead, which
+# never goes below INFO, whatever the logger's own verbosity.
+WEBSOCKETS_LOGGER = logging.getLogger('cached_data_writer.websockets')
+WEBSOCKETS_LOGGER.setLevel(logging.INFO)
+
+
 class CachedDataWriter(Writer):
     def __init__(self, data_server, start_server=False, back_seconds=480,
                  cleanup_interval=6, update_interval=1,
@@ -63,6 +84,8 @@ class CachedDataWriter(Writer):
             self.data_server = 'localhost' + data_server   # they gave us ':8766'
         else:
             self.data_server = data_server                 # they gave us 'host:8766'
+        # What log messages show: the address without any credentials in it
+        self.data_server_for_logs = redact_credentials(self.data_server)
 
         self.websocket = None
         self.back_seconds = back_seconds
@@ -102,13 +125,14 @@ class CachedDataWriter(Writer):
             """
             while not self.quit_flag:
                 logging.debug('CachedDataWriter trying to connect to '
-                              + self.data_server)
+                              + self.data_server_for_logs)
                 try:
                     if self.use_wss:
                         # If check_cert is a str, take it as the location of the
                         # .pem file we'll check for validity. Otherwise, if not
                         # False, take as a bool to verify by own means.
                         ws_data_server = 'wss://' + self.data_server
+                        ws_data_server_for_logs = 'wss://' + self.data_server_for_logs
                         ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS)
                         if self.check_cert:
                             if isinstance(self.check_cert, str):
@@ -120,11 +144,13 @@ class CachedDataWriter(Writer):
 
                     else:  # not using wss
                         ws_data_server = 'ws://' + self.data_server
+                        ws_data_server_for_logs = 'ws://' + self.data_server_for_logs
                         ssl_context = None
 
-                    logging.debug(f'CachedDataWriter connecting to {ws_data_server}')
-                    async with websockets.connect(ws_data_server, ssl=ssl_context) as ws:
-                        logging.debug(f'Connected to data server {ws_data_server}')
+                    logging.debug(f'CachedDataWriter connecting to {ws_data_server_for_logs}')
+                    async with websockets.connect(ws_data_server, ssl=ssl_context,
+                                                  logger=WEBSOCKETS_LOGGER) as ws:
+                        logging.debug(f'Connected to data server {ws_data_server_for_logs}')
                         while True:
                             try:
                                 record = self.send_queue.get_nowait()
@@ -165,7 +191,7 @@ class CachedDataWriter(Writer):
                 except OSError as e:
                     logging.warning('CachedDataWriter websocket connection to %s '
                                     'failed; sleeping before trying again: %s',
-                                    self.data_server, str(e))
+                                    self.data_server_for_logs, str(e))
                     await asyncio.sleep(5)
 
         # Now call the async process in its own event loop
