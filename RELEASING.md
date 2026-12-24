@@ -20,10 +20,13 @@ Release tags (`v2.6.1`, etc.) live on the merge commit that brings `dev` into
 git checkout dev
 git pull
 pytest test/
+scripts/check_submodule_pins.sh
 ```
 
 Confirm CI on `dev` is green and that anything intended for the release has
-merged.
+merged. `check_submodule_pins.sh` confirms that the `web_backend` and
+`web_frontend` commits `dev` pins are still on a branch or tag of their
+repositories (see step 3).
 
 If the release needs testing on real installations first, cut release
 candidates from `dev`; see [Release candidates](#release-candidates). Once the
@@ -54,15 +57,45 @@ line instead:
 gh pr merge <PR number> --merge
 ```
 
-### 3. Tag the merge commit
+### 3. Tag the submodule commits, then the merge commit
+
+The release pins exact commits of `web_backend` (fastapi-template) and
+`web_frontend` (vite-react-template). Their `openrvdas` branches are rebased
+and force-moved when synced to new template releases, which can leave a
+pinned commit on no branch or tag, and once GitHub garbage-collects it, a
+fresh clone of the release fails at `git submodule update`. That happened to
+the backend commits pinned by v2.7.0 and several release candidates (#760).
+So first tag each pinned commit in its own repository:
 
 ```bash
-git tag -a v2.6.2 -m "Release v2.6.2"
-git push origin master v2.6.2
+VERSION=v2.6.2
+git submodule update --init   # so each pinned commit is present locally
+for sub in web_backend web_frontend; do
+  sha=$(git ls-tree HEAD "$sub" | awk '{print $3}')
+  git -C "$sub" tag -a "openrvdas-$VERSION" "$sha" \
+      -m "$sub commit pinned by OpenRVDAS $VERSION"
+  git -C "$sub" push origin "openrvdas-$VERSION"
+done
+scripts/check_submodule_pins.sh HEAD "openrvdas-$VERSION"
+```
+
+This needs push access to both template repositories. The tags live there, so
+they don't affect OpenRVDAS's own `git describe` or version.
+
+Then tag the merge commit:
+
+```bash
+git tag -a $VERSION -m "Release $VERSION"
+git push origin master $VERSION
 ```
 
 Use an annotated tag (`-a`), and the `vX.Y.Z` form — tooling matches on the
-leading `v`.
+leading `v`. The Submodule Pins check runs on the tag push and fails if either
+template repository lacks `openrvdas-$VERSION` on the pinned commit, which is
+why the submodule tags go first.
+
+Releases before v2.7.3 were protected after the fact, with tags named
+`openrvdas-<version>-pin`; they stay as they are.
 
 ### 4. Merge `master` back into `dev`
 
@@ -129,6 +162,10 @@ git push origin v2.7.0rc1
 gh release create v2.7.0rc1 --verify-tag --prerelease --latest=false \
     --title "v2.7.0rc1 (release candidate)" --notes-file notes.md
 ```
+
+Before pushing the candidate's tag, tag the submodule commits it pins exactly
+as in [step 3](#3-tag-the-submodule-commits-then-the-merge-commit), with
+`VERSION=v2.7.0rc1`: a candidate is installed from a fresh clone too.
 
 - `--latest=false` keeps the current release marked Latest on GitHub.
 - `setuptools_scm` handles `rcN` tags: commits after `v2.7.0rc1` report

@@ -363,6 +363,15 @@ then a pointer-bump PR in the main repo picks it up (e.g. #632). Work that
 touches submodule pointers must be serialized — parallel branches collide on
 those two lines.
 
+**Pinned commits can be orphaned.** The template repos sync their `openrvdas`
+branches to new template releases by rebasing and force-moving them, so a
+commit OpenRVDAS pinned can end up on no branch or tag, and a fresh clone of
+that release then fails once GitHub garbage-collects it. Releases tag each
+pinned commit as `openrvdas-<version>` in its own repo (RELEASING.md step 3),
+and the **Submodule Pins** CI check (`scripts/check_submodule_pins.sh`) fails
+on any pointer that isn't on a branch or tag, and on a release tag whose
+`openrvdas-<version>` tags are missing (#760).
+
 `web_backend` requires **Python ≥ 3.11** (stdlib `tomllib`), the same floor as
 the core package since #716, so the installer builds both venvs with one
 interpreter. Node must be **≥ 22.13.0** for vite/vitest/jsdom (#633). The
