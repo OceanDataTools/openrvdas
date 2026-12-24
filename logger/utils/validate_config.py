@@ -67,7 +67,7 @@ class ConfigValidator:
         'CachedDataReader', 'ComposedReader', 'DatabaseReader', 'HttpReader',
         'LogfileReader', 'ModBusTCPReader', 'ModBusSerialReader', 'MQTTReader',
         'NetworkReader', 'PolledSerialReader', 'RedisReader', 'SealogReader',
-        'SerialReader', 'SocketReader', 'TCPClientReader', 'TCPReader', 'TextFileReader',
+        'SerialReader', 'SocketReader', 'TCPReader', 'TextFileReader',
         'TimeoutReader', 'UDPReader', 'WebsocketReader'
     }
 
