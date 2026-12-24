@@ -172,6 +172,28 @@ function pip_failure_hint {
 
 ###########################################################################
 ###########################################################################
+# Put the file $1, just generated, in place as $2. A rerun used to replace
+# $2 without a word, losing anything a site had changed in it (#816, #791).
+# Now, if $2 exists and differs from what this run generated, the old one
+# is kept as $2.<timestamp>.bak first, with a note saying so and naming $3,
+# the local file where site-specific changes belong: the generated file
+# reads it, and this script never writes it.
+function install_generated_file {
+    local new=$1 target=$2 local_file=$3
+    if [ -e "$target" ] && ! cmp -s "$new" "$target"; then
+        local backup
+        backup="$target.$(date +%Y%m%d-%H%M%S).bak"
+        cp -p "$target" "$backup"
+        echo "NOTE: replacing $target, which differs from what this run generates"
+        echo "      (it was edited, or this version generates it differently)."
+        echo "      The previous version is saved as $backup."
+        echo "      Put site-specific changes in $local_file, which reruns leave alone."
+    fi
+    mv "$new" "$target"
+}
+
+###########################################################################
+###########################################################################
 function get_os_type {
     if [[ `uname -s` == 'Darwin' ]];then
         OS_TYPE=MacOS
@@ -911,10 +933,14 @@ function install_openrvdas {
     sed -i -e "s/localhost/${HOSTNAME}/g" display/js/widgets/settings.js
     sed -i -e "s/ = 80/ = ${SERVER_PORT}/g" display/js/widgets/settings.js
 
-    # Copy the database settings.py.dist into place so that other
-    # routines can make the modifications they need to it.
-    cp database/settings.py.dist database/settings.py
-    sed -i -e "s/DEFAULT_DATABASE_USER = 'rvdas'/DEFAULT_DATABASE_USER = '${RVDAS_USER}'/g" database/settings.py
+    # Generate database/settings.py from its template. Site-specific
+    # settings go in database/settings_local.py, which it reads (#816).
+    cp database/settings.py.dist database/settings.py.new
+    sed -i -e "s/DEFAULT_DATABASE_USER = 'rvdas'/DEFAULT_DATABASE_USER = '${RVDAS_USER}'/g" \
+           -e "s/DEFAULT_DATABASE_PASSWORD = 'rvdas'/DEFAULT_DATABASE_PASSWORD = '${RVDAS_DATABASE_PASSWORD}'/g" \
+        database/settings.py.new
+    install_generated_file database/settings.py.new database/settings.py \
+        database/settings_local.py
 }
 
 ###########################################################################
@@ -1018,9 +1044,9 @@ function setup_nginx {
         # Disable because we're going to run it via supervisor
         sudo systemctl stop nginx
         sudo systemctl disable nginx # NGINX seems to be enabled by default?
-        # Remove default site to prevent "duplicate default server" conflicts
-        # when supervisord starts nginx with our generated full config.
-        sudo rm -f /etc/nginx/sites-enabled/default
+        # The distribution's default site is left alone: supervisord runs
+        # nginx with only our generated config (-c), which doesn't include
+        # sites-enabled/, so the default site can't conflict with it (#791).
     fi
 
     if [ "$USE_SSL" == "yes" ]; then
@@ -1045,6 +1071,12 @@ function setup_nginx {
     # answers were given the last time that UI was installed, and switching
     # to it later - e.g. via utils/switch_ui.sh - silently serves on a
     # different port, or without SSL, than the UI it replaced.
+    # Site-specific nginx settings (access rules, extra locations, TLS
+    # tweaks) go in .conf files here, which both UIs' configs include in
+    # their main server block. This script never writes them (#791).
+    NGINX_LOCAL_DIR=${INSTALL_ROOT}/openrvdas/nginx_local
+    mkdir -p "$NGINX_LOCAL_DIR"
+
     setup_nginx_django
     if [ -d "${INSTALL_ROOT}/openrvdas/web_frontend" ]; then
         setup_nginx_react
@@ -1056,7 +1088,7 @@ function setup_nginx {
 # Write the nginx config for the Django UI
 function setup_nginx_django {
     # Now create the nginx conf file in place and link it up
-    cat > $INSTALL_ROOT/openrvdas/django_gui/openrvdas_nginx.conf<<EOF
+    cat > $INSTALL_ROOT/openrvdas/django_gui/openrvdas_nginx.conf.new<<EOF
 # openrvdas_nginx.conf
 
 worker_processes  auto;
@@ -1096,6 +1128,9 @@ http {
         listen      *:${SERVER_PORT} ${SERVER_PROTOCOL};
         server_name _; # accept any host name
         charset     utf-8;
+
+        # Site-specific settings, which reruns of the installer leave alone
+        include     ${NGINX_LOCAL_DIR}/*.conf;
 
         # Section will be commented out if we're not using SSL
         ${SSL_COMMENT}ssl_certificate     $SSL_CRT_LOCATION;
@@ -1167,6 +1202,9 @@ REDIRECT
 fi)
 }
 EOF
+    install_generated_file "$INSTALL_ROOT/openrvdas/django_gui/openrvdas_nginx.conf.new" \
+        "$INSTALL_ROOT/openrvdas/django_gui/openrvdas_nginx.conf" \
+        "${NGINX_LOCAL_DIR}/*.conf"
 
 }
 
@@ -1176,7 +1214,7 @@ EOF
 function setup_nginx_react {
     REACT_NGINX_CONF=$INSTALL_ROOT/openrvdas/web_frontend/openrvdas_nginx.conf
 
-    cat > $REACT_NGINX_CONF<<EOF
+    cat > $REACT_NGINX_CONF.new<<EOF
 # openrvdas_nginx.conf - React/FastAPI UI
 
 worker_processes  auto;
@@ -1200,6 +1238,9 @@ http {
         listen      *:${SERVER_PORT} ${SERVER_PROTOCOL};
         server_name _;
         charset     utf-8;
+
+        # Site-specific settings, which reruns of the installer leave alone
+        include     ${NGINX_LOCAL_DIR}/*.conf;
 
         ${SSL_COMMENT}ssl_certificate     $SSL_CRT_LOCATION;
         ${SSL_COMMENT}ssl_certificate_key $SSL_KEY_LOCATION;
@@ -1274,6 +1315,8 @@ REDIRECT
 fi)
 }
 EOF
+    install_generated_file "$REACT_NGINX_CONF.new" "$REACT_NGINX_CONF" \
+        "${NGINX_LOCAL_DIR}/*.conf"
 
 }
 
@@ -1684,14 +1727,17 @@ function setup_django {
     cd ${INSTALL_ROOT}/openrvdas
     source ${INSTALL_ROOT}/openrvdas/venv/bin/activate
 
-    # Apply database password to the shared database settings module
-    sed -i -e "s/DEFAULT_DATABASE_PASSWORD = 'rvdas'/DEFAULT_DATABASE_PASSWORD = '${RVDAS_DATABASE_PASSWORD}'/g" database/settings.py
-
-    cp django_gui/settings.py.dist django_gui/settings.py
-    sed -i -e "s/WEBSOCKET_PROTOCOL = 'ws'/WEBSOCKET_PROTOCOL = '${WEBSOCKET_PROTOCOL}'/g" django_gui/settings.py
-    sed -i -e "s/WEBSOCKET_PORT = 80/WEBSOCKET_PORT = ${SERVER_PORT}/g" django_gui/settings.py
-    sed -i -e "s/'USER': 'rvdas'/'USER': '${RVDAS_USER}'/g" django_gui/settings.py
-    sed -i -e "s/'PASSWORD': 'rvdas'/'PASSWORD': '${RVDAS_DATABASE_PASSWORD}'/g" django_gui/settings.py
+    # Generate django_gui/settings.py from its template. Site-specific
+    # settings, e.g. more ALLOWED_HOSTS, go in django_gui/settings_local.py,
+    # which it reads (#816).
+    cp django_gui/settings.py.dist django_gui/settings.py.new
+    sed -i -e "s/WEBSOCKET_PROTOCOL = 'ws'/WEBSOCKET_PROTOCOL = '${WEBSOCKET_PROTOCOL}'/g" \
+           -e "s/WEBSOCKET_PORT = 80/WEBSOCKET_PORT = ${SERVER_PORT}/g" \
+           -e "s/'USER': 'rvdas'/'USER': '${RVDAS_USER}'/g" \
+           -e "s/'PASSWORD': 'rvdas'/'PASSWORD': '${RVDAS_DATABASE_PASSWORD}'/g" \
+        django_gui/settings.py.new
+    install_generated_file django_gui/settings.py.new django_gui/settings.py \
+        django_gui/settings_local.py
 
     # NOTE: we're still inside virtualenv, so we're getting the python
     # that was installed under it.
