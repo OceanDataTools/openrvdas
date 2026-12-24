@@ -6,6 +6,8 @@ without a websocket server.
 """
 
 import asyncio
+import base64
+import json
 import logging
 import queue
 import threading
@@ -13,7 +15,10 @@ import time
 import unittest
 from unittest import mock
 
-from logger.writers.cached_data_writer import CachedDataWriter  # noqa: E402
+import websockets
+
+from logger.writers.cached_data_writer import (  # noqa: E402
+    CachedDataWriter, redact_credentials)
 
 # Nothing should be listening here
 NONEXISTENT_SERVER = 'localhost:59999'
@@ -156,6 +161,113 @@ class TestCachedDataWriter(unittest.TestCase):
         writer.close(timeout=5)
         self.assertLess(time.time() - start, 1)
         self.assertTrue(writer.quit_flag)
+
+
+################################################################################
+class CapturedLogs(logging.Handler):
+    """Every message logged anywhere while installed, at any level."""
+
+    def __init__(self):
+        super().__init__(level=logging.DEBUG)
+        self.messages = []
+
+    def emit(self, record):
+        self.messages.append((record.name, record.getMessage()))
+
+    def __enter__(self):
+        root = logging.getLogger()
+        self.saved_level = root.level
+        root.addHandler(self)
+        root.setLevel(logging.DEBUG)
+        return self
+
+    def __exit__(self, *exc_info):
+        root = logging.getLogger()
+        root.removeHandler(self)
+        root.setLevel(self.saved_level)
+
+
+class TestCredentialsNotLogged(unittest.TestCase):
+    """A data server address may carry credentials, e.g. for a shore CDS
+    behind nginx with HTTP Basic auth (#762). Log messages reach the
+    logger's stderr file, the CDS and the web UI, so they must not."""
+
+    PASSWORD = 's3cret-pw'
+    ENCODED = base64.b64encode(b'ship1:s3cret-pw').decode()
+
+    def leaked(self, messages):
+        return [m for name, m in messages if self.PASSWORD in m or self.ENCODED in m]
+
+    def test_redact_credentials(self):
+        cases = {
+            'ship1:s3cret@shore.example.org:443/cds-publish':
+                'ship1:***@shore.example.org:443/cds-publish',
+            'token123@shore.example.org:443': '***@shore.example.org:443',
+            'p@ss:w@rd@host:8766': 'p@ss:***@host:8766',  # the last @ ends the credentials
+            'localhost:8766': 'localhost:8766',
+            'shore.example.org:443/cds-publish': 'shore.example.org:443/cds-publish',
+        }
+        for address, expected in cases.items():
+            with self.subTest(address=address):
+                self.assertEqual(redact_credentials(address), expected)
+
+    def test_connected(self):
+        """Nothing logged while connecting and sending, including by the
+        websockets library's own handshake logging, holds the password; the
+        server still receives the Authorization header."""
+        received = {}
+        server_ready = threading.Event()
+        stop = threading.Event()
+
+        async def handler(ws):
+            received['auth'] = ws.request.headers.get('Authorization')
+            async for message in ws:
+                received.setdefault('records', 0)
+                received['records'] += 1
+                await ws.send(json.dumps({'type': 'publish', 'status': 200}))
+
+        async def serve():
+            # The test server's own logging isn't the writer's concern
+            quiet = logging.getLogger('test_cached_data_writer.server')
+            quiet.setLevel(logging.CRITICAL)
+            async with websockets.serve(handler, 'localhost', 0, logger=quiet) as server:
+                received['port'] = server.sockets[0].getsockname()[1]
+                server_ready.set()
+                while not stop.is_set():
+                    await asyncio.sleep(0.05)
+
+        thread = threading.Thread(target=lambda: asyncio.run(serve()), daemon=True)
+        thread.start()
+        self.assertTrue(server_ready.wait(5))
+        try:
+            with CapturedLogs() as logs:
+                writer = CachedDataWriter(
+                    data_server=f'ship1:{self.PASSWORD}@localhost:{received["port"]}/cds-publish')
+                writer.write({'fields': {'count': 1}})
+                writer.close(timeout=5)
+        finally:
+            stop.set()
+            thread.join(5)
+
+        self.assertEqual(received.get('records'), 1)
+        self.assertEqual(received.get('auth'), f'Basic {self.ENCODED}')
+        self.assertTrue(logs.messages)  # we did capture the debug logging
+        self.assertEqual(self.leaked(logs.messages), [])
+
+    def test_connection_failure_warning(self):
+        """The warning logged each time a connection fails shows the address
+        with the password hidden."""
+        with CapturedLogs() as logs:
+            writer = CachedDataWriter(data_server=f'ship1:{self.PASSWORD}@{NONEXISTENT_SERVER}')
+            deadline = time.time() + 5
+            while time.time() < deadline and not any(
+                    'connection to' in m and 'failed' in m for name, m in logs.messages):
+                time.sleep(0.05)
+            writer.quit_flag = True
+        warnings = [m for name, m in logs.messages if 'connection to' in m and 'failed' in m]
+        self.assertTrue(warnings)
+        self.assertIn(f'ship1:***@{NONEXISTENT_SERVER}', warnings[0])
+        self.assertEqual(self.leaked(logs.messages), [])
 
 
 ################################################################################
