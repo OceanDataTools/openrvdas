@@ -27,6 +27,9 @@ django_gui/settings.py
 django_gui/settings.py-e
 database/settings.py
 database/settings.py-e
+database/settings_local.py
+django_gui/settings_local.py
+nginx_local/
 logger/settings.py
 display/js/widgets/settings.js
 

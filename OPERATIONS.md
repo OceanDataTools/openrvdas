@@ -292,6 +292,29 @@ Now:
   **Don't put `--trusted-host` back** to make an install work somewhere; find
   out what the proxy is doing.
 
+### Reruns regenerate settings and nginx configs; site changes go in local files
+
+Every run regenerates `django_gui/settings.py` and `database/settings.py` from
+their `.dist` templates, and both UIs' nginx configs. Until #816 and #791 that
+silently discarded local edits (most often extra `ALLOWED_HOSTS`, which then
+made Django answer 400 for that name). Now:
+
+- Each generated file reads a local file the script never writes:
+  `django_gui/settings_local.py` and `database/settings_local.py` are executed
+  at the end of their `settings.py` as if part of it (so
+  `ALLOWED_HOSTS += [...]` works), and both nginx configs `include
+  nginx_local/*.conf` in their main server block. All three are git-ignored.
+- `install_generated_file` writes the new file next to the old one, and if the
+  old one differs, keeps it as `<file>.<timestamp>.bak` and says so, naming
+  the local file to move the edits into. Changes in the templates themselves
+  trigger the same note once; that's intended.
+- The distribution's nginx default site is left alone. supervisord runs nginx
+  with only the generated config (`-c`), which doesn't include `sites-enabled/`,
+  so the default site never conflicted with it.
+
+Any new file the script generates over something a site might edit should
+follow the same pattern.
+
 ### git `safe.directory` names the checkout, never `*`
 
 The end of the script hands the tree to `RVDAS_USER`, so on a re-run git

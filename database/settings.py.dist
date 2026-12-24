@@ -10,6 +10,7 @@ See below for additional database-specific install requirements
 # flake8: noqa E502
 
 import logging
+import os
 import sys
 
 sys.path.append('.')
@@ -63,6 +64,16 @@ try:
 
 except ImportError:
     pass
+
+# Site-specific settings. utils/install_openrvdas.sh regenerates this file
+# from settings.py.dist on every run, so changes made here are lost (#816).
+# Put them in database/settings_local.py instead, which the installer never
+# writes. It's read as if it were part of this file, so it can replace or
+# extend anything above, e.g. switch the connector to PostgreSQL.
+_SETTINGS_LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settings_local.py')
+if os.path.exists(_SETTINGS_LOCAL):
+    with open(_SETTINGS_LOCAL) as _settings_local_file:
+        exec(compile(_settings_local_file.read(), _SETTINGS_LOCAL, 'exec'))
 
 if not DATABASE_ENABLED:
     logging.info('Settings in database/settings.py not configured; database '
