@@ -939,8 +939,9 @@ function install_openrvdas {
     sed -i -e "s/DEFAULT_DATABASE_USER = 'rvdas'/DEFAULT_DATABASE_USER = '${RVDAS_USER}'/g" \
            -e "s/DEFAULT_DATABASE_PASSWORD = 'rvdas'/DEFAULT_DATABASE_PASSWORD = '${RVDAS_DATABASE_PASSWORD}'/g" \
         database/settings.py.new
-    install_generated_file database/settings.py.new database/settings.py \
-        database/settings_local.py
+    install_generated_file database/settings.py.new \
+        "${INSTALL_ROOT}/openrvdas/database/settings.py" \
+        "${INSTALL_ROOT}/openrvdas/database/settings_local.py"
 }
 
 ###########################################################################
@@ -1736,8 +1737,9 @@ function setup_django {
            -e "s/'USER': 'rvdas'/'USER': '${RVDAS_USER}'/g" \
            -e "s/'PASSWORD': 'rvdas'/'PASSWORD': '${RVDAS_DATABASE_PASSWORD}'/g" \
         django_gui/settings.py.new
-    install_generated_file django_gui/settings.py.new django_gui/settings.py \
-        django_gui/settings_local.py
+    install_generated_file django_gui/settings.py.new \
+        "${INSTALL_ROOT}/openrvdas/django_gui/settings.py" \
+        "${INSTALL_ROOT}/openrvdas/django_gui/settings_local.py"
 
     # NOTE: we're still inside virtualenv, so we're getting the python
     # that was installed under it.
