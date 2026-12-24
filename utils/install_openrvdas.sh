@@ -177,19 +177,26 @@ function pip_failure_hint {
 # Now, if $2 exists and differs from what this run generated, the old one
 # is kept as $2.<timestamp>.bak first, with a note saying so and naming $3,
 # the local file where site-specific changes belong: the generated file
-# reads it, and this script never writes it.
+# reads it, and this script never writes it. $4, if given, is the mode for
+# the installed file and the backup, e.g. 640 for one holding a password.
 function install_generated_file {
-    local new=$1 target=$2 local_file=$3
+    local new=$1 target=$2 local_file=$3 mode=$4
     if [ -e "$target" ] && ! cmp -s "$new" "$target"; then
         local backup
         backup="$target.$(date +%Y%m%d-%H%M%S).bak"
         cp -p "$target" "$backup"
+        if [ -n "$mode" ]; then
+            chmod "$mode" "$backup"
+        fi
         echo "NOTE: replacing $target, which differs from what this run generates"
         echo "      (it was edited, or this version generates it differently)."
         echo "      The previous version is saved as $backup."
         echo "      Put site-specific changes in $local_file, which reruns leave alone."
     fi
     mv "$new" "$target"
+    if [ -n "$mode" ]; then
+        chmod "$mode" "$target"
+    fi
 }
 
 ###########################################################################
@@ -939,9 +946,11 @@ function install_openrvdas {
     sed -i -e "s/DEFAULT_DATABASE_USER = 'rvdas'/DEFAULT_DATABASE_USER = '${RVDAS_USER}'/g" \
            -e "s/DEFAULT_DATABASE_PASSWORD = 'rvdas'/DEFAULT_DATABASE_PASSWORD = '${RVDAS_DATABASE_PASSWORD}'/g" \
         database/settings.py.new
+    # 640: it holds the database password, and only the service account
+    # (its owner, after the chown at the end of this script) needs to read it
     install_generated_file database/settings.py.new \
         "${INSTALL_ROOT}/openrvdas/database/settings.py" \
-        "${INSTALL_ROOT}/openrvdas/database/settings_local.py"
+        "${INSTALL_ROOT}/openrvdas/database/settings_local.py" 640
 }
 
 ###########################################################################
@@ -1739,7 +1748,7 @@ function setup_django {
         django_gui/settings.py.new
     install_generated_file django_gui/settings.py.new \
         "${INSTALL_ROOT}/openrvdas/django_gui/settings.py" \
-        "${INSTALL_ROOT}/openrvdas/django_gui/settings_local.py"
+        "${INSTALL_ROOT}/openrvdas/django_gui/settings_local.py" 640  # holds the database password
 
     # NOTE: we're still inside virtualenv, so we're getting the python
     # that was installed under it.
