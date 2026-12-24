@@ -12,6 +12,7 @@ from .polled_serial_reader import PolledSerialReader
 from .redis_reader import RedisReader
 from .sealog_reader import SealogReader
 from .serial_reader import SerialReader
+from .tcp_client_reader import TCPClientReader
 from .tcp_reader import TCPReader
 from .text_file_reader import TextFileReader
 from .timeout_reader import TimeoutReader
