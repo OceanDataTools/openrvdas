@@ -1,0 +1,42 @@
+name: Submodule Pins
+
+# Every commit web_backend and web_frontend pin must be on a branch or tag of
+# its own repository. Their openrvdas branches are rebased and force-moved
+# when synced to new template releases, which can leave a pinned commit on no
+# branch or tag; once GitHub garbage-collects it, a fresh clone of the release
+# fails at `git submodule update` (#760). See scripts/check_submodule_pins.sh
+# and RELEASING.md.
+#
+# On a release tag (vX.Y.Z, or a vX.Y.ZrcN candidate) this also requires the
+# openrvdas-<tag> tag in each submodule repository, on the pinned commit:
+# RELEASING.md has those pushed before the release is tagged.
+
+on:
+  push:
+    branches: [dev, master]
+    paths: [web_backend, web_frontend, .gitmodules]
+    tags: ['v*']
+  pull_request:
+    branches: [dev, master]
+    paths: [web_backend, web_frontend, .gitmodules]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    name: submodule commits are on a branch or tag
+    runs-on: ubuntu-latest
+    steps:
+      # Only .gitmodules and the tree's submodule entries are needed; the
+      # script clones the submodule repositories itself.
+      - uses: actions/checkout@v6
+
+      - name: Check submodule pins
+        if: github.ref_type != 'tag'
+        run: bash scripts/check_submodule_pins.sh HEAD
+
+      - name: Check submodule pins and their release tags
+        if: github.ref_type == 'tag'
+        run: bash scripts/check_submodule_pins.sh HEAD "openrvdas-${GITHUB_REF_NAME}"
