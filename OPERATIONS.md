@@ -306,7 +306,10 @@ made Django answer 400 for that name). Now:
   nginx_local/*.conf` in their main server block. All three are git-ignored.
 - `install_generated_file` writes the new file next to the old one, and if the
   old one differs, keeps it as `<file>.<timestamp>.bak` and says so, naming
-  the local file to move the edits into. Changes in the templates themselves
+  the local file to move the edits into. The two `settings.py` files hold
+  the database password, so they and their backups are installed mode 640;
+  the service account owns them after the final `chown`, and nothing else
+  needs to read them. Changes in the templates themselves
   trigger the same note once; that's intended.
 - The distribution's nginx default site is left alone. supervisord runs nginx
   with only the generated config (`-c`), which doesn't include `sites-enabled/`,
