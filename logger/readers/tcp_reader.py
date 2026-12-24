@@ -1,122 +1,193 @@
 #!/usr/bin/env python3
+"""Read records from a TCP connection, either by listening for one or by
+connecting out to a TCP server.
+
+Connecting out serves instruments behind serial-to-Ethernet terminal servers
+(Moxa NPort, Digi and the like) set up as TCP servers, where the data is
+available to any client allowed to connect to host:port (#743).
+
+The connection handling and record framing are based on a TCPClientReader
+written and contributed by Jon C. Meyer (HPWREN).
+"""
 
 import logging
-import mmap
+import math
 import socket
+import threading
 
 from logger.readers.reader import Reader  # noqa: E402
 
-# the size of each recv() call in read_to_eol()
-#
-# NOTE: Optimal value should be the system's page size, which is probably 4k.
-#
-READ_BUFFER_SIZE = mmap.PAGESIZE
+# The most bytes asked of each recv() call
+READ_BUFFER_SIZE = 4096
+
+# How often a listening reader checks, while waiting for a connection, whether
+# close() has been called
+ACCEPT_POLL_SECONDS = 0.5
+
+# TCP keepalive timers: probe a connection after this many seconds without
+# traffic, every KEEPALIVE_INTERVAL seconds, and give up after KEEPALIVE_COUNT
+# unanswered probes. The peer's network stack answers the probes whether or
+# not anything is being sent, so a quiet but healthy connection survives,
+# while a peer that went away without closing the connection is noticed in
+# about KEEPALIVE_IDLE + KEEPALIVE_INTERVAL * KEEPALIVE_COUNT seconds rather
+# than the system default of two hours or more.
+KEEPALIVE_IDLE = 60
+KEEPALIVE_INTERVAL = 10
+KEEPALIVE_COUNT = 3
 
 
-################################################################################
 class TCPReader(Reader):
-    """ Read TCP packets from network."""
-    ############################
+    """Read records from a TCP connection.
+
+    Give `destination` to connect out to a TCP server, e.g. a terminal server:
+    ```
+      readers:
+        class: TCPReader
+        kwargs:
+          destination: 172.16.160.147
+          port: 2101
+          eol: '\\r\\n'
+    ```
+    Or leave it out to listen for a connection on `port` (on `interface`, or
+    all interfaces):
+    ```
+      readers:
+        class: TCPReader
+        kwargs:
+          port: 6224
+          eol: '\\n'
+    ```
+    Either way, read() blocks through outages: a connecting reader reconnects
+    every reconnect_delay seconds, and a listening one waits for the next
+    connection. It returns None only once close() has been called, which may
+    be done from another thread. One thread should call read() on a given
+    instance.
+    """
+
     def __init__(self, interface=None, port=None, eol=None,
-                 reuseaddr=True, reuseport=False,
+                 reuseaddr=None, reuseport=None, destination=None,
+                 connect_timeout=None, reconnect_delay=5, idle_timeout=None,
+                 max_record_bytes=65536, allow_empty=False,
                  encoding='utf-8', encoding_errors='ignore', **kwargs):
         """
         ```
-        interface    IP (or resolvable name) of interface to listen on.  None or ''
-                     will listen on INADDR_ANY (all interfaces).
+        interface         Listening: IP address, or resolvable name, of the
+                          interface to listen on. None or '' listens on all.
 
-        port         Port to listen to for packets.  REQUIRED
+        port              The port to listen on, or to connect to. Required.
 
-        eol          If specified, buffer network reads until the `eol` sequence has
-                     been seen, and return the entire record at once.  In other words,
-                     present the user with a very UDP-ish 1 read gives you 1 whole
-                     record feel, even though this is TCP.  If not specified, read()
-                     calls must specify read sizes and it's up to the user to
-                     control the TCP stream.
+        eol               What separates records, e.g. '\\r\\n': the characters
+                          themselves, an escaped string (single-quoted in
+                          YAML, or on the command line), or bytes. If None,
+                          each read() returns whatever has arrived.
 
-        reuseaddr    Specifies wether we set SO_REUSEADDR on the created socket.  This
-                     is enabled by default (unlike TCPWriter, UDPWriter, or UDPReader)
-                     specifically to avoid leftover TIME_WAIT sockets from
-                     interferring with startup.
+        reuseaddr         Listening: set SO_REUSEADDR on the socket (default
+                          True), so leftover TIME_WAIT sockets don't stop it
+                          starting.
 
-        reuseport    Specifies wether we set SO_REUSEPORT on the created socket.  If
-                     you don't know you need this, don't enable it.
+        reuseport         Listening: set SO_REUSEPORT on the socket (default
+                          False). If you don't know you need it, don't.
 
-        encoding - 'utf-8' by default. If empty or None, do not attempt any decoding
-                and return raw bytes. Other possible encodings are listed in online
-                documentation here:
-                https://docs.python.org/3/library/codecs.html#standard-encodings
+        destination       Connecting: name or address of the TCP server to
+                          connect out to. Give this or interface, not both.
 
-        encoding_errors - 'ignore' by default. Other error strategies are 'strict',
-                'replace', and 'backslashreplace', described here:
-                https://docs.python.org/3/howto/unicode.html#encodings
+        connect_timeout   Connecting: seconds to wait for a connection to be
+                          accepted (default 10). Looking up a host name may
+                          take longer on some systems.
+
+        reconnect_delay   Seconds to wait before trying again after a failure
+                          to connect or accept.
+
+        idle_timeout      If set, drop the connection after this many seconds
+                          without receiving any bytes, and reconnect (or wait
+                          for a new connection): for devices that only resume
+                          sending on a new connection. Off by default, since
+                          TCP keepalive already notices a peer that has gone
+                          away, without disturbing a slow but healthy one.
+
+        max_record_bytes  The largest record to accept, not counting eol. A
+                          longer one is treated as a failure: the connection
+                          is dropped, discarding what was buffered.
+
+        encoding          Encoding to decode records with, or None to return
+                          them as bytes.
+
+        encoding_errors   How to handle bytes that don't decode: 'ignore' (the
+                          default), or 'strict', in which case an undecodable
+                          record is logged and dropped.
+
+        allow_empty       If True, return empty records (two eols in a row);
+                          by default they're skipped.
         ```
         """
         super().__init__(encoding=encoding, encoding_errors=encoding_errors, **kwargs)
 
-        if interface:
-            # resolve once in constructor
-            interface = socket.gethostbyname(interface)
-        else:
-            interface = ''
-        self.interface = interface
-
-        # make sure user passed in `port`
-        #
-        # NOTE: We want the order of the arguments to consistently be (ip,
-        #       port, ...) across all the network readers/writers... but we
-        #       want `interface` to be optional.  All kwargs need to come after
-        #       all regular args, so we've assigned a default value of None to
-        #       `port`.  But don't be confused, it is REQUIRED.
-        #
+        # NOTE: port has a default only so that interface, which is optional,
+        #       can come first, as for the other network readers and writers.
         if not port:
-            raise TypeError('must specify `port`')
-        # make sure port gets stored as an int, even if passed in as a string
+            raise TypeError('TCPReader: must specify `port`')
         self.port = int(port)
+        if not 1 <= self.port <= 65535:
+            raise ValueError('TCPReader port must be between 1 and 65535')
 
-        # prep eol
-        #
-        # NOTE: We're going to be looking for `eol` inside of the byte array
-        #       returned by recv(), so it has to be encoded to bytes here
-        #       regardless of `encoding`.
-        #
-        # NOTE: We set unescape to True because `eol` might be provided w/
-        #       escaped out characters
-        #
-        if eol:
-            eol = self._encode_str(eol, unescape=True)
+        self.connecting = destination is not None
+        if self.connecting:
+            if not isinstance(destination, str) or not destination:
+                raise ValueError('TCPReader destination must be a nonempty string')
+            if interface:
+                raise ValueError('TCPReader: give destination (to connect out) or '
+                                 'interface (to listen), not both')
+            for name, value in (('reuseaddr', reuseaddr), ('reuseport', reuseport)):
+                if value is not None:
+                    raise ValueError(f'TCPReader: {name} applies only when listening, '
+                                     'not with destination')
+            self.destination = destination
+        else:
+            if connect_timeout is not None:
+                raise ValueError('TCPReader: connect_timeout applies only with destination')
+            # Resolve once, here
+            self.interface = socket.gethostbyname(interface) if interface else ''
+        self.reuseaddr = True if reuseaddr is None else reuseaddr
+        self.reuseport = bool(reuseport)
+
+        # eol is matched against the raw bytes from recv(), so it has to be
+        # bytes whatever the encoding
+        if isinstance(eol, str):
+            eol = self._unescape_str(eol).encode(self.encoding or 'utf-8')
+        if eol is not None and (not isinstance(eol, bytes) or not eol):
+            raise ValueError('TCPReader eol must be nonempty text or bytes, or None')
         self.eol = eol
 
-        # Where we'll aggregate incomplete records if an eol char is specified
-        self.record_buffer = b''
+        for name, value in (('connect_timeout', connect_timeout),
+                            ('reconnect_delay', reconnect_delay),
+                            ('idle_timeout', idle_timeout)):
+            if value is None and name != 'reconnect_delay':
+                continue
+            if not math.isfinite(float(value)) or float(value) <= 0:
+                raise ValueError(f'TCPReader {name} must be finite and positive')
+        self.connect_timeout = 10.0 if connect_timeout is None else float(connect_timeout)
+        self.reconnect_delay = float(reconnect_delay)
+        self.idle_timeout = None if idle_timeout is None else float(idle_timeout)
+        self.max_record_bytes = int(max_record_bytes)
+        if self.max_record_bytes <= 0:
+            raise ValueError('TCPReader max_record_bytes must be positive')
+        self.allow_empty = allow_empty
 
-        self.reuseaddr = reuseaddr
-        self.reuseport = reuseport
+        self._socket = None      # the connection records come in on
+        self._listener = None    # when listening, the socket we accept from
+        self._buffer = bytearray()
+        self._closed = threading.Event()
+        self.client_addr = None  # when listening, who we're connected to
 
-        # initialize this now, so our socket is ready to accept connections
-        # once constructed
-        self.s_listening = self._open_socket()
-
-        # these get set when we successfully accept() an incoming connection in read()
-        self.s_connected = None
-        self.client_addr = None
+        # Listen from the start, so a sender can connect as soon as we're
+        # constructed, and a port that's in use fails here
+        if not self.connecting:
+            self._listener = self._open_listener()
 
     ############################
-    def __del__(self):
-        if self.s_connected:
-            logging.debug('__del__: closing s_connected')
-            self._close_socket(self.s_connected)
-
-        if self.s_listening:
-            logging.debug('__del__: closing s_listening')
-            self._close_socket(self.s_listening)
-
-    ############################
-    def _open_socket(self):
-        # create TCP socket
-        s = socket.socket(family=socket.AF_INET, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
-
-        # set sockopts
+    def _open_listener(self):
+        s = socket.socket(family=socket.AF_INET, type=socket.SOCK_STREAM,
+                          proto=socket.IPPROTO_TCP)
         if self.reuseaddr:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, True)
         if self.reuseport:
@@ -124,114 +195,181 @@ class TCPReader(Reader):
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, True)
             except AttributeError:
                 logging.warning('Unable to set socket REUSEPORT; may be unsupported.')
-
-        # bind to specificed interface
         s.bind((self.interface, self.port))
-
-        # start listening
         s.listen()
-
+        s.settimeout(ACCEPT_POLL_SECONDS)
         return s
 
     ############################
-    def _close_socket(self, s):
-        try:
-            s.shutdown(socket.SHUT_RDWR)
-            s.close()
-        except OSError:
-            logging.debug('Unable to close socket')
+    @staticmethod
+    def _set_keepalive(sock):
+        """Turn on TCP keepalive with the timers above, where the platform
+        lets us set them (the idle timer is TCP_KEEPIDLE on Linux and
+        TCP_KEEPALIVE on macOS)."""
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        idle_option = getattr(socket, 'TCP_KEEPIDLE', getattr(socket, 'TCP_KEEPALIVE', None))
+        for option, value in ((idle_option, KEEPALIVE_IDLE),
+                              (getattr(socket, 'TCP_KEEPINTVL', None), KEEPALIVE_INTERVAL),
+                              (getattr(socket, 'TCP_KEEPCNT', None), KEEPALIVE_COUNT)):
+            if option is not None:
+                try:
+                    sock.setsockopt(socket.IPPROTO_TCP, option, value)
+                except OSError:
+                    pass  # keepalive still works, with the system's timers
 
     ############################
-    def _get_connected_socket(self):
-        # make sure we're already listening
-        if not self.s_listening:
-            self.s_listening = self._open_socket()
-        if not self.s_listening:
-            logging.error("failed to open socket")
-            return
-
-        # accept connections
-        #
-        # NOTE: This will block until we have an incoming connection.
-        #
-        s_connected, client_addr = self.s_listening.accept()
-        logging.debug('got connection from %s', client_addr)
-        return s_connected, client_addr
-
-    ############################
-    def _read_size(self, size):
-        try:
-            # NOTE: This will block until there is *something* to return, but
-            #       it won't wait for the full `size` before returning.
-            record = self.s_connected.recv(size)
-            # catch disconnected socket
-            #
-            # NOTE: If remote side disconnects, recv() "successfully" returns 0
-            #       bytes.  We have to turn that into a failure so we
-            #       re-establish comms before trying to recv() again.
-            #
-            if len(record) == 0:
-                raise OSError("socket disconneced")
-        except OSError as e:
-            logging.error('TCPReader recv error: %s', str(e))
-            # nuke the socket so we reconnect on next read()
-            self._close_socket(self.s_connected)
-            self.s_connected = None
+    def _connect(self):
+        """Get a connection: connect out, or wait for one to arrive. Return
+        it, or None if close() was called meanwhile."""
+        if self.connecting:
+            sock = socket.create_connection((self.destination, self.port),
+                                            timeout=self.connect_timeout)
+            where = f'{self.destination}:{self.port}'
+        else:
+            if self._listener is None:
+                self._listener = self._open_listener()
+            while True:
+                if self._closed.is_set():
+                    return None
+                try:
+                    sock, self.client_addr = self._listener.accept()
+                    break
+                except socket.timeout:
+                    continue
+            where = f'{self.client_addr[0]}:{self.client_addr[1]}'
+        if self._closed.is_set():
+            sock.close()
             return None
-        logging.debug('TCPReader._read_size: received %d bytes', len(record))
-        return record
+        sock.settimeout(self.idle_timeout)
+        self._set_keepalive(sock)
+        logging.info('TCPReader %s %s', 'connected to' if self.connecting else
+                     'accepted a connection from', where)
+        return sock
 
     ############################
-    def _read_to_eol(self):
-        while self.eol not in self.record_buffer:
+    def _disconnect(self):
+        sock, self._socket = self._socket, None
+        if sock is not None:
             try:
-                record = self.s_connected.recv(READ_BUFFER_SIZE)
-                # catch disconnected socket
-                #
-                # NOTE: If remote side disconnects, recv() "successfully"
-                #       returns 0 bytes.  We have to turn that into a failure
-                #       so we re-establish comms before trying to recv() again.
-                #
-                if len(record) == 0:
-                    raise OSError("socket disconneced")
-            except OSError as e:
-                logging.error('TCPReader recv error: %s', str(e))
-                # nuke the socket so we reconnect on next read()
-                self._close_socket(self.s_connected)
-                self.s_connected = None
-                return None
-            logging.debug('TCPReader._read_to_eol: received %d bytes', len(record))
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            sock.close()
 
-            self.record_buffer += record
+    ############################
+    def close(self):
+        """Permanently stop this reader and release its sockets. A read()
+        blocked in another thread returns None."""
+        self._closed.set()
+        self._disconnect()
+        listener, self._listener = self._listener, None
+        if listener is not None:
+            listener.close()
+        super().close()  # our mirror_to writer, if any (#786)
 
-        # we've got `eol` in our buffer, split out the first record
-        i = self.record_buffer.find(self.eol)
-        # `i` is the index of the BEGINNING of our `eol` sequence
-        record = self.record_buffer[:i]
-        # beginning of NEXT message is at i+len(eol)
-        self.record_buffer = self.record_buffer[i+len(self.eol):]
-        return record
+    ############################
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
     ############################
     def read(self, size=None):
-        """Read from TCP socket, either up to the next `eol` in the stream or up to
-        `size` bytes (ignoring `eol` even if set!), return the result.
-        """
-        # If socket isn't ready, set it up.  If something fails, return w/out reading.
-        if not self.s_connected:
-            self.s_connected, self.client_addr = self._get_connected_socket()
-        if not self.s_connected:
-            logging.error('TCPReader.read: unable to get connected socket')
-            return
+        """Return the next record: up to the next eol, or if size is given, up
+        to size bytes, ignoring eol. Return None once close() has been
+        called."""
+        try:
+            return self._read_record(size)
+        except BaseException:
+            # Includes Ctrl-C: never leave the connection open on exit
+            self.close()
+            raise
 
-        if size:
-            record = self._read_size(size)
-        elif self.eol:
-            record = self._read_to_eol()
-        else:
-            # invalid, need `eol` or `size`
-            logging.error('need either `eol` or `size`')
-            return
-
-        record = self._decode_bytes(record)
+    ############################
+    def _take(self, end, skip=0):
+        """Remove and return the first end bytes of the buffer, and skip more."""
+        record = bytes(self._buffer[:end])
+        del self._buffer[:end + skip]
         return record
+
+    ############################
+    def _decode(self, record):
+        """Return record decoded, or as bytes if there's no encoding; or None
+        if it can't be decoded under 'strict' and should be dropped."""
+        if not self.encoding:
+            return record
+        try:
+            return record.decode(self.encoding, self.encoding_errors)
+        except UnicodeDecodeError:
+            logging.warning('TCPReader %s dropped an undecodable record', self._peer())
+            return None
+
+    ############################
+    def _peer(self):
+        if self.connecting:
+            return f'{self.destination}:{self.port}'
+        return f'on port {self.port}'
+
+    ############################
+    def _read_record(self, size=None):
+        # The work is here rather than in read(), which mirror_to wraps: see
+        # BaseModule.
+        while not self._closed.is_set():
+            try:
+                if self._socket is None:
+                    self._buffer.clear()
+                    self._socket = self._connect()
+                    if self._socket is None:
+                        break  # closed meanwhile
+
+                # A record from what's buffered, if there's a whole one
+                record = None
+                if size:
+                    if self._buffer:
+                        record = self._take(min(size, len(self._buffer)))
+                elif self.eol is None:
+                    if self._buffer:
+                        record = self._take(len(self._buffer))
+                else:
+                    end = self._buffer.find(self.eol)
+                    if end > self.max_record_bytes:
+                        raise OSError('record exceeds max_record_bytes')
+                    if end >= 0:
+                        record = self._take(end, len(self.eol))
+                        if not record and not self.allow_empty:
+                            continue
+                if record is not None:
+                    decoded = self._decode(record)
+                    if decoded is None:
+                        continue
+                    return decoded
+
+                # Otherwise more bytes, leaving room for a partial eol right
+                # after a maximum-size record
+                capacity = self.max_record_bytes + len(self.eol or b'') - len(self._buffer)
+                if capacity <= 0:
+                    raise OSError('record exceeds max_record_bytes')
+                sock = self._socket
+                if sock is None:  # close() from another thread
+                    break
+                chunk = sock.recv(min(READ_BUFFER_SIZE, size or READ_BUFFER_SIZE, capacity))
+                if not chunk:
+                    raise ConnectionResetError('peer closed connection')
+                self._buffer.extend(chunk)
+
+            except OSError as exc:
+                self._disconnect()
+                self._buffer.clear()
+                if self._closed.is_set():
+                    break
+                if not self.connecting and isinstance(exc, ConnectionResetError):
+                    # A sender going away is normal for a listener: wait for
+                    # the next one
+                    logging.info('TCPReader %s: %s; waiting for a new connection',
+                                 self._peer(), exc)
+                    continue
+                logging.warning('TCPReader %s: %s; retrying in %ss',
+                                self._peer(), exc, self.reconnect_delay)
+                self._closed.wait(self.reconnect_delay)
+        return None
