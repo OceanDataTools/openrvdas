@@ -5,7 +5,7 @@
 import logging
 import bisect
 
-from math import degrees, radians, sin, cos, asin, atan2, exp, isnan, sqrt
+from math import degrees, radians, sin, cos, asin, atan2, exp, hypot, isnan, sqrt
 from statistics import mean, median, stdev
 from typing import Union, Any
 
@@ -119,6 +119,44 @@ class InterpolationTransform(DerivedDataTransform):
                  count - how many valid values the window holds; 0, rather
                        than no value, when it holds none
 
+               Wind, from a speed and a direction (in degrees) given as a pair
+               - source: {speed: TrueWindSpeed, direction: TrueWindDir} in the
+               dict form, or the same dict in a list form's sources. Their
+               output is named after the direction field, plus result_prefix:
+                 vector_average - the direction of the mean wind vector:
+                       u/v components weighted by speed, the WMO standard, so
+                       a brief 1-knot puff counts for less than a sustained 30
+                       knots, as it doesn't with polar_average. (For the
+                       average speed, the usual convention is the scalar mean:
+                       boxcar_average of the speed field.)
+                 wind_steadiness - the speed of the mean wind vector divided
+                       by the mean speed, from 0 (no consistent direction) to
+                       1 (the wind held one direction throughout); shows when
+                       a direction average means little
+               Speed and direction readings are paired by timestamp, as they
+               are when both come from the same record; a reading with no
+               partner, or with either value missing, is ignored. No value
+               is output when the wind is calm (mean speed 0), or for
+               vector_average when the vectors cancel exactly. For example:
+
+               [
+                 { sources: [TrueWindSpeed],
+                   algorithm: boxcar_average,
+                   window: 60,
+                   result_prefix: Avg              # AvgTrueWindSpeed
+                 },
+                 { sources: [{speed: TrueWindSpeed, direction: TrueWindDir}],
+                   algorithm: vector_average,
+                   window: 60,
+                   result_prefix: Avg              # AvgTrueWindDir
+                 },
+                 { sources: [{speed: TrueWindSpeed, direction: TrueWindDir}],
+                   algorithm: wind_steadiness,
+                   window: 60,
+                   result_prefix: Steadiness       # SteadinessTrueWindDir
+                 }
+               ]
+
                Missing values - None, or NaN as some instruments report when
                they have no reading - are ignored by all of them, so one
                missing reading doesn't make a whole average NaN. If a window
@@ -127,7 +165,8 @@ class InterpolationTransform(DerivedDataTransform):
                Every algorithm but nearest, count and exponential_average
                also takes an optional
                min_count (default 1): output no value for a window that holds
-               fewer than this many valid values, rather than reporting an
+               fewer than this many valid values (for the wind algorithms,
+               valid speed/direction pairs), rather than reporting an
                average of one or two readings as if the window were full.
 
                boxcar_average, median, trimmed_mean, min, max and std_dev
@@ -160,7 +199,7 @@ class InterpolationTransform(DerivedDataTransform):
             for result_field, entry in field_spec.items():
                 if 'source' in entry and 'algorithm' in entry:
                     self.field_spec[result_field] = entry
-                    self.source_fields.add(entry.get('source'))
+                    self.source_fields.update(_source_field_names(entry['source']))
                 else:
                     logging.warning('InterpolationTransform field definition for %s '
                                     'must specify both "source" and "algorithm": %s',
@@ -191,17 +230,20 @@ class InterpolationTransform(DerivedDataTransform):
                 for source in sources:
                     entry = {'source': source,
                              'algorithm': {'type': algorithm, 'window': window, **options}}
-                    result_field = result_prefix + source
+                    # A speed/direction pair is named after its direction
+                    name = source.get('direction') if isinstance(source, dict) else source
+                    result_field = result_prefix + str(name)
                     self.field_spec[result_field] = entry
 
-                # Finally, stash sources so we know what to look for
-                self.source_fields.update(sources)
+                    # Stash sources so we know what to look for
+                    self.source_fields.update(_source_field_names(source))
 
         else:
             raise ValueError('InterpolationTransform: field_spec must be either list '
                              f'or dict. Found {type(field_spec)}')
 
         for result_field, entry in self.field_spec.items():
+            _check_source(result_field, entry.get('source'), entry.get('algorithm'))
             _check_algorithm_options(result_field, entry.get('algorithm'))
 
         self.interval = interval
@@ -382,15 +424,6 @@ class InterpolationTransform(DerivedDataTransform):
         if not self.next_timestamp:
             self.next_timestamp = self.earliest_timestamp
 
-        # What fields do we have data for in our cache?
-        non_empty = {}
-        for dest, spec in self.field_spec.items():
-            source = spec.get('source')
-            if source:
-                values = self.cached_values.get(source, [])
-                if len(values):
-                    non_empty[dest] = [source, len(values)]
-
         # Iterate through all timestamps up to the edge of what we can fit
         # in our window without running into the edge of our latest timestamp.
         results = []
@@ -402,7 +435,11 @@ class InterpolationTransform(DerivedDataTransform):
             result = {}
             for result_field, entry in self.field_spec.items():
                 source = entry.get('source')
-                source_values = self.cached_values.get(source)
+                if isinstance(source, dict):
+                    source_values = _pair_values(self.cached_values[source['speed']],
+                                                 self.cached_values[source['direction']])
+                else:
+                    source_values = self.cached_values.get(source)
                 algorithm = entry.get('algorithm')
                 # logging.warning('%s->%s: %d values',
                 #                source, result_field, len(source_values))
@@ -430,6 +467,45 @@ OUTLIER_ALGORITHMS = ('boxcar_average', 'median', 'trimmed_mean', 'min', 'max', 
 
 # Window statistics, each its own algorithm
 WINDOW_STATISTICS = ('min', 'max', 'std_dev', 'circular_std_dev', 'count')
+
+# Algorithms that take a {speed:, direction:} pair as their source
+WIND_ALGORITHMS = ('vector_average', 'wind_steadiness')
+
+
+############################
+def _source_field_names(source):
+    """The field names a source refers to: itself, or both fields of a
+    {speed:, direction:} pair."""
+    if isinstance(source, dict):
+        return [name for name in source.values() if isinstance(name, str)]
+    return [source]
+
+
+############################
+def _check_source(result_field, source, algorithm):
+    """Raise ValueError unless a wind algorithm has a {speed:, direction:}
+    pair as its source, and every other algorithm a single field."""
+    alg_type = algorithm.get('type') if isinstance(algorithm, dict) else None
+    is_pair = (isinstance(source, dict) and set(source) == {'speed', 'direction'}
+               and all(isinstance(name, str) for name in source.values()))
+    if alg_type in WIND_ALGORITHMS and not is_pair:
+        raise ValueError(f'InterpolationTransform: {result_field}: {alg_type} needs '
+                         f'a source of the form {{speed: <field>, direction: <field>}}; '
+                         f'found {source!r}')
+    if alg_type not in WIND_ALGORITHMS and isinstance(source, dict):
+        raise ValueError(f'InterpolationTransform: {result_field}: a speed/direction '
+                         f'pair can only be used with {" or ".join(WIND_ALGORITHMS)}, '
+                         f'not {alg_type}')
+
+
+############################
+def _pair_values(speeds, directions):
+    """Pair (timestamp, speed) and (timestamp, direction) readings that have
+    the same timestamp into (timestamp, (speed, direction)), in timestamp
+    order, dropping readings with no partner or with either value missing."""
+    direction_at = {ts: val for ts, val in directions if not _is_missing(val)}
+    return [(ts, (speed, direction_at[ts])) for ts, speed in speeds
+            if ts in direction_at and not _is_missing(speed)]
 
 
 ############################
@@ -694,6 +770,44 @@ def interpolate(algorithm, values, timestamp, now):
         except TypeError:
             logging.error('Non-numeric value in interpolation list: %s', in_window)
             return None
+
+    # vector_average and wind_steadiness: values are (speed, direction)
+    # pairs. Average the wind's u/v components, each weighted by its speed.
+    if alg_type in WIND_ALGORITHMS:
+        window = algorithm.get('window', 10)  # How far back/forward to average
+        lower_limit = timestamp - window / 2
+        upper_limit = timestamp + window / 2
+        # A pair with either value missing is as good as missing
+        pairs = [val for ts, val in values
+                 if ts >= lower_limit and ts <= upper_limit
+                 and not any(_is_missing(v) for v in val)]
+        if len(pairs) < min_count:
+            return None
+
+        try:
+            u_mean = mean([speed * sin(radians(direction)) for speed, direction in pairs])
+            v_mean = mean([speed * cos(radians(direction)) for speed, direction in pairs])
+            mean_speed = mean([speed for speed, direction in pairs])
+        except (TypeError, ValueError):  # ValueError: sin() or cos() of inf
+            logging.error('Non-numeric or infinite value in interpolation list: %s', pairs)
+            return None
+        if not mean_speed:  # calm: no direction to speak of
+            return None
+        resultant_speed = hypot(u_mean, v_mean)
+
+        if alg_type == 'wind_steadiness':
+            return min(resultant_speed / mean_speed, 1.0)  # rounding can exceed 1
+
+        # Vectors that cancel exactly have no direction: what's left of
+        # them is rounding error, and its angle is meaningless
+        if resultant_speed < 1e-9 * mean_speed:
+            return None
+        angle = degrees(atan2(u_mean, v_mean))
+        if angle < 0:
+            angle += 360
+        if angle >= 360:  # a tiny negative angle plus 360 rounds to 360.0
+            angle -= 360
+        return angle
 
     # Window statistics, for quality control
     if alg_type in WINDOW_STATISTICS:
