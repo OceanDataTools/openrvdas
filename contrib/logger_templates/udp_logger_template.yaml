@@ -9,16 +9,16 @@
 #                    packet, the separator to split packets at, e.g. "\r\n".
 #                    Records from one packet share a timestamp. By default
 #                    each packet is a single record.
-#   udp_reuseport    optional; true lets other readers - e.g. 'listen --udp
-#                    <port> --udp_reuseport' - share reader_udp_port. Safe
+#   udp_reuseport    optional; true lets other readers - e.g. 'listen
+#                    --udp_reuseport --udp <port>' - share reader_udp_port. Safe
 #                    only if the instrument broadcasts: each unicast packet
 #                    goes to just one of the readers, so the logger may miss
 #                    data while another reader is open. See listen --help.
 #                    Default false.
 #   udp_destination  optional; where records are sent for parse_data.
 #                    Default 255.255.255.255: broadcast, so every reader on
-#                    the port gets a copy, e.g. parse_data and 'listen --udp
-#                    <port> --udp_reuseport'. Broadcast reaches every host on
+#                    the port gets a copy, e.g. parse_data and 'listen
+#                    --udp_reuseport --udp <port>'. Broadcast reaches every host on
 #                    the subnet, so two OpenRVDAS installations on one network
 #                    (e.g. production and a test machine) need different
 #                    raw_udp_ports, or each will parse the other's data. It

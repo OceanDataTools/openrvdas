@@ -1929,12 +1929,13 @@ class TestUDPLoggerTemplate(unittest.TestCase):
 
 
 class TestParseDataLoggerTemplate(unittest.TestCase):
-    """parse_data_logger_template's UDPReader shares its port only if
-    udp_reuseport is set (#702)."""
+    """parse_data_logger_template's UDPReader shares raw_udp_port unless
+    raw_udp_reuseport is false (#702)."""
 
-    def reader_kwargs(self, global_variables=None):
+    def reader_kwargs(self, global_variables=None,
+                      includes=('contrib/logger_templates/parse_data_logger_template.yaml',)):
         definition = {
-            'includes': ['contrib/logger_templates/parse_data_logger_template.yaml'],
+            'includes': list(includes),
             'variables': {'raw_udp_port': 6224, 'influx_bucket_name': 'test',
                           'parse_definition_path': 'contrib/devices/*.yaml',
                           'data_server': 'localhost:8766',
@@ -1946,11 +1947,21 @@ class TestParseDataLoggerTemplate(unittest.TestCase):
         self.assertEqual(errors, [])
         return cruise['configs']['parse_data-on']['readers'][0]['kwargs']
 
-    def test_default_is_not_shared(self):
-        self.assertIs(self.reader_kwargs()['reuseport'], False)
+    def test_default_is_shared(self):
+        self.assertIs(self.reader_kwargs()['reuseport'], True)
 
-    def test_cruise_can_share_the_port(self):
-        self.assertIs(self.reader_kwargs({'udp_reuseport': True})['reuseport'], True)
+    def test_cruise_can_stop_sharing(self):
+        self.assertIs(self.reader_kwargs({'raw_udp_reuseport': False})['reuseport'], False)
+
+    def test_udp_logger_template_doesnt_change_it(self):
+        """udp_logger_template's udp_reuseport (default false) is a separate
+        variable: including that template, as most cruise definitions do,
+        leaves parse_data sharing, and setting it doesn't affect parse_data."""
+        both = ('contrib/logger_templates/udp_logger_template.yaml',
+                'contrib/logger_templates/parse_data_logger_template.yaml')
+        self.assertIs(self.reader_kwargs(includes=both)['reuseport'], True)
+        self.assertIs(self.reader_kwargs({'udp_reuseport': False}, includes=both)['reuseport'],
+                      True)
 
 
 class TestUDPDestinationDefault(unittest.TestCase):
