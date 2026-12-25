@@ -1899,7 +1899,8 @@ class TestUDPLoggerTemplate(unittest.TestCase):
         one - gets UDPReader's own default, so behaves exactly as before."""
         for config, reader_kwargs in self.expand().items():
             with self.subTest(config=config):
-                self.assertEqual(reader_kwargs, {'port': 13001, 'eol': None})
+                self.assertEqual(reader_kwargs,
+                                 {'port': 13001, 'eol': None, 'reuseport': False})
 
     def test_logger_can_set_eol(self):
         for config, reader_kwargs in self.expand(
@@ -1917,6 +1918,39 @@ class TestUDPLoggerTemplate(unittest.TestCase):
         reader_kwargs = self.expand(global_variables={'udp_eol': '\n'},
                                     logger_variables={'udp_eol': '\r\n'})
         self.assertEqual(reader_kwargs['net']['eol'], '\r\n')
+
+    def test_reuseport(self):
+        """udp_reuseport can be set for one logger or the whole cruise (#702)."""
+        for variables in ({'logger_variables': {'udp_reuseport': True}},
+                          {'global_variables': {'udp_reuseport': True}}):
+            with self.subTest(**variables):
+                for config, reader_kwargs in self.expand(**variables).items():
+                    self.assertIs(reader_kwargs['reuseport'], True, config)
+
+
+class TestParseDataLoggerTemplate(unittest.TestCase):
+    """parse_data_logger_template's UDPReader shares its port only if
+    udp_reuseport is set (#702)."""
+
+    def reader_kwargs(self, global_variables=None):
+        definition = {
+            'includes': ['contrib/logger_templates/parse_data_logger_template.yaml'],
+            'variables': {'raw_udp_port': 6224, 'influx_bucket_name': 'test',
+                          'parse_definition_path': 'contrib/devices/*.yaml',
+                          'data_server': 'localhost:8766',
+                          **(global_variables or {})},
+            'loggers': {'parse_data': {'logger_template': 'parse_data_logger_template'}},
+        }
+        errors = []
+        cruise = read_config.expand_cruise_definition(definition, errors=errors)
+        self.assertEqual(errors, [])
+        return cruise['configs']['parse_data-on']['readers'][0]['kwargs']
+
+    def test_default_is_not_shared(self):
+        self.assertIs(self.reader_kwargs()['reuseport'], False)
+
+    def test_cruise_can_share_the_port(self):
+        self.assertIs(self.reader_kwargs({'udp_reuseport': True})['reuseport'], True)
 
 
 if __name__ == "__main__":

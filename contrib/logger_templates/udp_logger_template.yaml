@@ -9,6 +9,10 @@
 #                    packet, the separator to split packets at, e.g. "\r\n".
 #                    Records from one packet share a timestamp. By default
 #                    each packet is a single record.
+#   udp_reuseport    optional; true lets other readers - e.g. 'listen --udp
+#                    <port> --udp_reuseport' - share the port. Safe for
+#                    broadcast data; see listen --help before using with
+#                    unicast. Default false.
 #
 # Expects these globals, as used elsewhere in the cruise definition:
 #   <<raw_udp_port>>, <<udp_destination>>, <<file_root>>, <<cruise>>
@@ -19,6 +23,7 @@
 # definition, or an individual logger, can override these.
 variables:
   udp_eol: null
+  udp_reuseport: false
 
 ###################
 logger_templates:
@@ -32,6 +37,7 @@ logger_templates:
           kwargs:
             port: <<reader_udp_port>>
             eol: <<udp_eol>>
+            reuseport: <<udp_reuseport>>
         transforms:
         - class: TimestampTransform
         - class: PrefixTransform
@@ -48,6 +54,7 @@ logger_templates:
           kwargs:
             port: <<reader_udp_port>>
             eol: <<udp_eol>>
+            reuseport: <<udp_reuseport>>
         transforms:
         - class: TimestampTransform
           mirror_to:
