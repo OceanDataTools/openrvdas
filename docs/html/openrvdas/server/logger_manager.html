@@ -845,8 +845,8 @@ database backing it:</p>
 </span><span id="L-576"><a href="#L-576"><span class="linenos"> 576</span></a><span class="w">        </span><span class="sd">"""Return a dict of the current config name and current run status of</span>
 </span><span id="L-577"><a href="#L-577"><span class="linenos"> 577</span></a><span class="sd">        each logger in the form, e.g.:</span>
 </span><span id="L-578"><a href="#L-578"><span class="linenos"> 578</span></a>
-</span><span id="L-579"><a href="#L-579"><span class="linenos"> 579</span></a><span class="sd">        {'s330': {'config':'s330-&gt;net', 'status':'RUNNING'},</span>
-</span><span id="L-580"><a href="#L-580"><span class="linenos"> 580</span></a><span class="sd">         'gyr1': {'config':'gyr1-&gt;file', 'status':'FAILED'},</span>
+</span><span id="L-579"><a href="#L-579"><span class="linenos"> 579</span></a><span class="sd">        {'s330': {'config':'s330-net', 'status':'RUNNING'},</span>
+</span><span id="L-580"><a href="#L-580"><span class="linenos"> 580</span></a><span class="sd">         'gyr1': {'config':'gyr1-file', 'status':'FAILED'},</span>
 </span><span id="L-581"><a href="#L-581"><span class="linenos"> 581</span></a><span class="sd">        }</span>
 </span><span id="L-582"><a href="#L-582"><span class="linenos"> 582</span></a>
 </span><span id="L-583"><a href="#L-583"><span class="linenos"> 583</span></a><span class="sd">        Possible status are EXITED, RUNNING, FAILED and STARTING. EXITED</span>
@@ -2232,8 +2232,8 @@ to decide when to restart it or give up on it as failed.</p>
 </span><span id="LoggerManager-577"><a href="#LoggerManager-577"><span class="linenos">577</span></a><span class="w">        </span><span class="sd">"""Return a dict of the current config name and current run status of</span>
 </span><span id="LoggerManager-578"><a href="#LoggerManager-578"><span class="linenos">578</span></a><span class="sd">        each logger in the form, e.g.:</span>
 </span><span id="LoggerManager-579"><a href="#LoggerManager-579"><span class="linenos">579</span></a>
-</span><span id="LoggerManager-580"><a href="#LoggerManager-580"><span class="linenos">580</span></a><span class="sd">        {'s330': {'config':'s330-&gt;net', 'status':'RUNNING'},</span>
-</span><span id="LoggerManager-581"><a href="#LoggerManager-581"><span class="linenos">581</span></a><span class="sd">         'gyr1': {'config':'gyr1-&gt;file', 'status':'FAILED'},</span>
+</span><span id="LoggerManager-580"><a href="#LoggerManager-580"><span class="linenos">580</span></a><span class="sd">        {'s330': {'config':'s330-net', 'status':'RUNNING'},</span>
+</span><span id="LoggerManager-581"><a href="#LoggerManager-581"><span class="linenos">581</span></a><span class="sd">         'gyr1': {'config':'gyr1-file', 'status':'FAILED'},</span>
 </span><span id="LoggerManager-582"><a href="#LoggerManager-582"><span class="linenos">582</span></a><span class="sd">        }</span>
 </span><span id="LoggerManager-583"><a href="#LoggerManager-583"><span class="linenos">583</span></a>
 </span><span id="LoggerManager-584"><a href="#LoggerManager-584"><span class="linenos">584</span></a><span class="sd">        Possible status are EXITED, RUNNING, FAILED and STARTING. EXITED</span>
@@ -3221,8 +3221,8 @@ configs have changed. Search for the line:</p>
 </span><span id="LoggerManager.get_status-577"><a href="#LoggerManager.get_status-577"><span class="linenos">577</span></a><span class="w">        </span><span class="sd">"""Return a dict of the current config name and current run status of</span>
 </span><span id="LoggerManager.get_status-578"><a href="#LoggerManager.get_status-578"><span class="linenos">578</span></a><span class="sd">        each logger in the form, e.g.:</span>
 </span><span id="LoggerManager.get_status-579"><a href="#LoggerManager.get_status-579"><span class="linenos">579</span></a>
-</span><span id="LoggerManager.get_status-580"><a href="#LoggerManager.get_status-580"><span class="linenos">580</span></a><span class="sd">        {'s330': {'config':'s330-&gt;net', 'status':'RUNNING'},</span>
-</span><span id="LoggerManager.get_status-581"><a href="#LoggerManager.get_status-581"><span class="linenos">581</span></a><span class="sd">         'gyr1': {'config':'gyr1-&gt;file', 'status':'FAILED'},</span>
+</span><span id="LoggerManager.get_status-580"><a href="#LoggerManager.get_status-580"><span class="linenos">580</span></a><span class="sd">        {'s330': {'config':'s330-net', 'status':'RUNNING'},</span>
+</span><span id="LoggerManager.get_status-581"><a href="#LoggerManager.get_status-581"><span class="linenos">581</span></a><span class="sd">         'gyr1': {'config':'gyr1-file', 'status':'FAILED'},</span>
 </span><span id="LoggerManager.get_status-582"><a href="#LoggerManager.get_status-582"><span class="linenos">582</span></a><span class="sd">        }</span>
 </span><span id="LoggerManager.get_status-583"><a href="#LoggerManager.get_status-583"><span class="linenos">583</span></a>
 </span><span id="LoggerManager.get_status-584"><a href="#LoggerManager.get_status-584"><span class="linenos">584</span></a><span class="sd">        Possible status are EXITED, RUNNING, FAILED and STARTING. EXITED</span>
@@ -3251,8 +3251,8 @@ configs have changed. Search for the line:</p>
             <div class="docstring"><p>Return a dict of the current config name and current run status of
 each logger in the form, e.g.:</p>
 
-<p>{'s330': {'config':'s330->net', 'status':'RUNNING'},
- 'gyr1': {'config':'gyr1->file', 'status':'FAILED'},
+<p>{'s330': {'config':'s330-net', 'status':'RUNNING'},
+ 'gyr1': {'config':'gyr1-file', 'status':'FAILED'},
 }</p>
 
 <p>Possible status are EXITED, RUNNING, FAILED and STARTING. EXITED
