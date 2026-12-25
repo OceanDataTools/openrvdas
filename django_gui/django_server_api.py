@@ -17,6 +17,7 @@ import django
 
 from logger.utils.timestamp import datetime_obj, datetime_obj_from_timestamp  # noqa: E402
 from logger.utils.timestamp import DATE_FORMAT  # noqa: E402
+from logger.utils import read_config  # noqa: E402
 
 from server.server_api import ServerAPI  # noqa: E402
 
@@ -177,15 +178,19 @@ class DjangoServerAPI(ServerAPI):
                     time.sleep(0.1)
 
     #############################
-    def _get_logger_config_object_by_name(self, config_name):
+    def _get_logger_config_object_by_name(self, config_name, logger=None):
         """Helper function for getting LoggerConfig object from
-        config name. Raise exception if it does not exist."""
+        config name - and, if given, the Logger it must belong to (#758).
+        Raise exception if it does not exist."""
         with self.config_rlock:
             while True:
                 try:
-                    return LoggerConfig.objects.get(name=config_name)
+                    if logger is None:
+                        return LoggerConfig.objects.get(name=config_name)
+                    return LoggerConfig.objects.get(name=config_name, logger=logger)
                 except LoggerConfig.DoesNotExist:
-                    raise ValueError('No config %s in cruise' % config_name)
+                    raise ValueError('No config %s%s in cruise' % (
+                        config_name, ' for logger %s' % logger.name if logger else ''))
                 except django.db.utils.OperationalError as e:
                     logging.warning('_get_logger_config_object_by_name() '
                                     'Got DjangoOperationalError. Trying again: %s', e)
@@ -371,7 +376,7 @@ class DjangoServerAPI(ServerAPI):
     def get_logger_config_names(self, logger_id):
         """Retrieve list of config names that are valid for the specified logger .
         > api.get_logger_config_names('NBP1406', 'knud')
-              ["off", "knud->net", "knud->net/file", "knud->net/file/db"]
+              ["off", "knud-net", "knud-net/file", "knud-net/file/db"]
         """
         with self.config_rlock:
             while True:
@@ -470,7 +475,8 @@ class DjangoServerAPI(ServerAPI):
                         old_config.save()
 
                     # Get the new config
-                    new_config = self._get_logger_config_object_by_name(config_name)
+                    new_config = self._get_logger_config_object_by_name(config_name,
+                                                                        logger)
                     if new_config.logger != logger:
                         raise ValueError('Config %s is not compatible with logger %s)'
                                          % (config_name, logger))
@@ -731,6 +737,11 @@ class DjangoServerAPI(ServerAPI):
                     raise ValueError('Cruise definition has no modes')
                 if configs is None:
                     raise ValueError('Cruise definition has no configs')
+
+                # Each config belongs to exactly one logger (#758)
+                problems = read_config.check_one_logger_per_config(configuration)
+                if problems:
+                    raise ValueError('; '.join(problems))
 
                 # Some syntactic sugar to simplify config definitions
                 for config_name, config in configs.items():

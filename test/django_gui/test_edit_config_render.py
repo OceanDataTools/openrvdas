@@ -18,7 +18,7 @@ django.setup()
 from django.test import TestCase, override_settings  # noqa: E402
 
 CONFIG = {
-    'name': 'gyr1->net',
+    'name': 'gyr1-net',
     'readers': [{'class': 'SerialReader',
                  'kwargs': {'port': '/dev/ttyr15', 'baudrate': 9600}}],
     'transforms': [{'class': 'TimestampTransform'},
@@ -32,10 +32,10 @@ class TestEditConfigRendersYAML(TestCase):
     def _get(self):
         api = mock.MagicMock()
         api.get_active_mode.return_value = 'underway'
-        api.get_logger_config_names.return_value = ['off', 'gyr1->net']
-        api.get_logger_config_name.side_effect = lambda *a, **k: 'gyr1->net'
+        api.get_logger_config_names.return_value = ['off', 'gyr1-net']
+        api.get_logger_config_name.side_effect = lambda *a, **k: 'gyr1-net'
         api.get_logger_config.side_effect = lambda name: (
-            CONFIG if name == 'gyr1->net' else {'name': 'off'})
+            CONFIG if name == 'gyr1-net' else {'name': 'off'})
         with mock.patch('django_gui.views.api', api):
             return self.client.get('/edit_config/gyr1')
 
@@ -51,7 +51,7 @@ class TestEditConfigRendersYAML(TestCase):
         payload = html[start:html.index('</script>', start)]
         config_map = json.loads(payload)
 
-        yaml_text = config_map['gyr1->net']
+        yaml_text = config_map['gyr1-net']
         self.assertIn('class: SerialReader', yaml_text)
         self.assertNotIn('{', yaml_text.split('\n')[0])   # block style, not flow
 

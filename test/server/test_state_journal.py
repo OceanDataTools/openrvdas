@@ -43,7 +43,7 @@ class TestStateJournal(unittest.TestCase):
     def test_records_json_lines_in_daily_files(self):
         journal = StateJournal(self.filebase)
         journal.record('mode_changed', **{'from': 'off'}, to='on')
-        journal.record('logger_started', logger='gyro', config='gyro->on')
+        journal.record('logger_started', logger='gyro', config='gyro-on')
         files = glob.glob(self.filebase + '-*')
         self.assertEqual(len(files), 1)
         self.assertRegex(files[0], r'journal-\d{4}-\d{2}-\d{2}$')
@@ -71,7 +71,7 @@ class TestStateJournal(unittest.TestCase):
         as DASRecords, so a logger can send them to any writer."""
         journal = StateJournal(self.filebase)
         journal.record('mode_changed', **{'from': 'off'}, to='on')
-        journal.record('logger_started', logger='gyro', config='gyro->on')
+        journal.record('logger_started', logger='gyro', config='gyro-on')
         reader = LogfileReader(filebase=self.filebase)
         records = [reader.read(), reader.read()]
         self.assertTrue(all(isinstance(r, DASRecord) for r in records))
@@ -179,12 +179,12 @@ class TestLoggerManagerJournal(unittest.TestCase):
         self.assertEqual(events, [
             ('manager_start', None, None, None),
             ('mode_changed', None, 'off', None),
-            ('logger_started', None, None, 'test->off'),
+            ('logger_started', None, None, 'test-off'),
             ('mode_changed', 'off', 'on', None),
-            ('config_changed', 'test->off', 'test->on', None),
+            ('config_changed', 'test-off', 'test-on', None),
             ('mode_changed', 'on', 'off', None),
-            ('config_changed', 'test->on', 'test->off', None),
-            ('logger_stopped', None, None, 'test->off'),
+            ('config_changed', 'test-on', 'test-off', None),
+            ('logger_stopped', None, None, 'test-off'),
             ('manager_stop', None, None, None),
         ])
 
@@ -196,7 +196,7 @@ class TestLoggerManagerJournal(unittest.TestCase):
     def test_mode_change_without_config_change(self):
         """A mode change that changes no config is noticed by the status loop."""
         definition = make_cruise_definition(self.source, self.dest)
-        definition['modes']['also_off'] = {'test': 'test->off'}
+        definition['modes']['also_off'] = {'test': 'test-off'}
         api, manager = self.make_manager(definition)
         manager.update_configs()
         api.set_active_mode('also_off')
@@ -216,7 +216,7 @@ class TestLoggerManagerJournal(unittest.TestCase):
         self.wait_for(lambda: manager.get_status()['test']['status'] == 'FAILED', timeout=30)
 
         self.assertEqual(len(self.entries('logger_crashed')), 1)
-        self.assertEqual(self.entries('logger_crashed')[0]['config'], 'test->on')
+        self.assertEqual(self.entries('logger_crashed')[0]['config'], 'test-on')
         failed = self.entries('logger_failed')
         self.assertEqual(len(failed), 1)
         self.assertEqual(failed[0]['crashes'], 3)

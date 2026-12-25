@@ -69,8 +69,8 @@ const deliver = (fields) => sandbox.process_message(
   JSON.stringify({type: 'data', status: 200, data: fields}));
 const definition = (timestamp) => ({'status:cruise_definition': [[timestamp, {
   cruise_id: 'test', filename: 'test.yaml', active_mode: 'off',
-  modes: {off: {}}, loggers: {gyr1: {active: 'gyr1->off'},
-                              knud: {active: 'knud->off'}}}]]});
+  modes: {off: {}}, loggers: {gyr1: {active: 'gyr1-off'},
+                              knud: {active: 'knud-off'}}}]]});
 const reload_display = () => document.getElementById('reload_span').style.display;
 const subscribed_stderr = () => sent.filter((m) => m.type == 'subscribe')
   .map((m) => Object.keys(m.fields).filter((f) => f.startsWith('stderr:logger:')))

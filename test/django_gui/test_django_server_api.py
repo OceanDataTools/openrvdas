@@ -30,49 +30,52 @@ sample_test_0 = {
     },
     "loggers": {
         "knud": {
-            "configs": ["off", "knud->net", "knud->net/file"]
+            "configs": ["knud-off", "knud-net", "knud-net/file"]
         },
         "gyr1": {
-            "configs": ["off",  "gyr1->net", "gyr1->net/file"]
+            "configs": ["gyr1-off",  "gyr1-net", "gyr1-net/file"]
         },
         "mwx1": {
-            "configs": ["off", "mwx1->net",  "mwx1->net/file"]
+            "configs": ["mwx1-off", "mwx1-net",  "mwx1-net/file"]
         },
         "s330": {
-            "configs": ["off", "s330->net", "s330->net/file"]
+            "configs": ["s330-off", "s330-net", "s330-net/file"]
         }
     },
     "modes": {
         "off": {
-            "knud": "off",
-            "gyr1": "off",
-            "mwx1": "off",
-            "s330": "off"
+            "knud": "knud-off",
+            "gyr1": "gyr1-off",
+            "mwx1": "mwx1-off",
+            "s330": "s330-off"
         },
         "port": {
-            "knud": "off",
-            "gyr1": "gyr1->net",
-            "mwx1": "mwx1->net",
-            "s330": "off"
+            "knud": "knud-off",
+            "gyr1": "gyr1-net",
+            "mwx1": "mwx1-net",
+            "s330": "s330-off"
         },
         "underway": {
-            "knud": "knud->net/file",
-            "gyr1": "gyr1->net/file",
-            "mwx1": "mwx1->net/file",
-            "s330": "s330->net/file"
+            "knud": "knud-net/file",
+            "gyr1": "gyr1-net/file",
+            "mwx1": "mwx1-net/file",
+            "s330": "s330-net/file"
         }
     },
     "default_mode": "off",
     "configs": {
-        "off": {},
-        "knud->net": {"knud": "config knud->net"},
-        "gyr1->net": {"gyr1": "config gyr1->net"},
-        "mwx1->net": {"mwx1": "config mwx1->net"},
-        "s330->net": {"s330": "config s330->net"},
-        "knud->net/file": {"knud": "config knud->net/file"},
-        "gyr1->net/file": {"gyr1": "config gyr1->net/file"},
-        "mwx1->net/file": {"mwx1": "config mwx1->net/file"},
-        "s330->net/file": {"s330": "config s330->net/file"}
+        "knud-off": {},
+        "gyr1-off": {},
+        "mwx1-off": {},
+        "s330-off": {},
+        "knud-net": {"knud": "config knud-net"},
+        "gyr1-net": {"gyr1": "config gyr1-net"},
+        "mwx1-net": {"mwx1": "config mwx1-net"},
+        "s330-net": {"s330": "config s330-net"},
+        "knud-net/file": {"knud": "config knud-net/file"},
+        "gyr1-net/file": {"gyr1": "config gyr1-net/file"},
+        "mwx1-net/file": {"mwx1": "config mwx1-net/file"},
+        "s330-net/file": {"s330": "config s330-net/file"}
     }
 }
 
@@ -84,49 +87,52 @@ sample_test_1 = {
     },
     "loggers": {
         "knud": {
-            "configs": ["off", "knud->net", "knud->net/file"]
+            "configs": ["knud-off", "knud-net", "knud-net/file"]
         },
         "gyr1": {
-            "configs": ["off",  "gyr1->net", "gyr1->net/file"]
+            "configs": ["gyr1-off",  "gyr1-net", "gyr1-net/file"]
         },
         "mwx1": {
-            "configs": ["off", "mwx1->net",  "mwx1->net/file"]
+            "configs": ["mwx1-off", "mwx1-net",  "mwx1-net/file"]
         },
         "s330": {
-            "configs": ["off", "s330->net", "s330->net/file"]
+            "configs": ["s330-off", "s330-net", "s330-net/file"]
         }
     },
     "modes": {
         "off": {
-            "knud": "off",
-            "gyr1": "off",
-            "mwx1": "off",
-            "s330": "off"
+            "knud": "knud-off",
+            "gyr1": "gyr1-off",
+            "mwx1": "mwx1-off",
+            "s330": "s330-off"
         },
         "port": {
-            "knud": "off",
-            "gyr1": "gyr1->net",
-            "mwx1": "mwx1->net",
-            "s330": "off"
+            "knud": "knud-off",
+            "gyr1": "gyr1-net",
+            "mwx1": "mwx1-net",
+            "s330": "s330-off"
         },
         "underway": {
-            "knud": "knud->net/file",
-            "gyr1": "gyr1->net/file",
-            "mwx1": "mwx1->net/file",
-            "s330": "s330->net/file"
+            "knud": "knud-net/file",
+            "gyr1": "gyr1-net/file",
+            "mwx1": "mwx1-net/file",
+            "s330": "s330-net/file"
         }
     },
     "default_mode": "off",
     "configs": {
-        "off": {},
-        "knud->net": {"knud": "config knud->net"},
-        "gyr1->net": {"gyr1": "config gyr1->net"},
-        "mwx1->net": {"mwx1": "config mwx1->net"},
-        "s330->net": {"s330": "config s330->net"},
-        "knud->net/file": {"knud": "config knud->net/file"},
-        "gyr1->net/file": {"gyr1": "config gyr1->net/file"},
-        "mwx1->net/file": {"mwx1": "config mwx1->net/file"},
-        "s330->net/file": {"s330": "config s330->net/file"}
+        "knud-off": {},
+        "gyr1-off": {},
+        "mwx1-off": {},
+        "s330-off": {},
+        "knud-net": {"knud": "config knud-net"},
+        "gyr1-net": {"gyr1": "config gyr1-net"},
+        "mwx1-net": {"mwx1": "config mwx1-net"},
+        "s330-net": {"s330": "config s330-net"},
+        "knud-net/file": {"knud": "config knud-net/file"},
+        "gyr1-net/file": {"gyr1": "config gyr1-net/file"},
+        "mwx1-net/file": {"mwx1": "config mwx1-net/file"},
+        "s330-net/file": {"s330": "config s330-net/file"}
     }
 }
 
@@ -155,10 +161,10 @@ class TestDjangoServerAPI(TestCase):
         api.set_active_mode('off')
         self.assertEqual(api.get_active_mode(), 'off')
         self.assertDictEqual(api.get_logger_configs(),
-                             {'knud': {'name': 'off'},
-                              'gyr1': {'name': 'off'},
-                              'mwx1': {'name': 'off'},
-                              's330': {'name': 'off'}
+                             {'knud': {'name': 'knud-off'},
+                              'gyr1': {'name': 'gyr1-off'},
+                              'mwx1': {'name': 'mwx1-off'},
+                              's330': {'name': 's330-off'}
                               })
 
         with self.assertRaises(ValueError):
@@ -167,14 +173,14 @@ class TestDjangoServerAPI(TestCase):
         api.set_active_mode('underway')
         self.assertEqual(api.get_active_mode(), 'underway')
         self.assertDictEqual(api.get_logger_configs(),
-                             {'knud': {'knud': 'config knud->net/file',
-                                       'name': 'knud->net/file'},
-                              'gyr1': {'gyr1': 'config gyr1->net/file',
-                                       'name': 'gyr1->net/file'},
-                              'mwx1': {'mwx1': 'config mwx1->net/file',
-                                       'name': 'mwx1->net/file'},
-                              's330': {'s330': 'config s330->net/file',
-                                       'name': 's330->net/file'}})
+                             {'knud': {'knud': 'config knud-net/file',
+                                       'name': 'knud-net/file'},
+                              'gyr1': {'gyr1': 'config gyr1-net/file',
+                                       'name': 'gyr1-net/file'},
+                              'mwx1': {'mwx1': 'config mwx1-net/file',
+                                       'name': 'mwx1-net/file'},
+                              's330': {'s330': 'config s330-net/file',
+                                       'name': 's330-net/file'}})
 
         with self.assertRaises(ValueError):
             api.get_logger_configs('invalid_mode')
@@ -182,33 +188,53 @@ class TestDjangoServerAPI(TestCase):
         api.load_configuration(sample_test_1)
 
         self.assertEqual(api.get_logger_configs('port'),
-                         {'gyr1': {'gyr1': 'config gyr1->net',
-                                   'name': 'gyr1->net'},
-                          'knud': {'name': 'off'},
-                          'mwx1': {'mwx1': 'config mwx1->net',
-                                   'name': 'mwx1->net'},
-                          's330': {'name': 'off'}
+                         {'gyr1': {'gyr1': 'config gyr1-net',
+                                   'name': 'gyr1-net'},
+                          'knud': {'name': 'knud-off'},
+                          'mwx1': {'mwx1': 'config mwx1-net',
+                                   'name': 'mwx1-net'},
+                          's330': {'name': 's330-off'}
                           })
         self.assertDictEqual(api.get_loggers(),
                              {'knud': {
-                                 'configs': ['off', 'knud->net', 'knud->net/file'],
-                                 'active': 'off'
+                                 'configs': ['knud-off', 'knud-net', 'knud-net/file'],
+                                 'active': 'knud-off'
                              },
             'gyr1': {
-                                 'configs': ['off', 'gyr1->net', 'gyr1->net/file'],
-                                 'active': 'off'
+                                 'configs': ['gyr1-off', 'gyr1-net', 'gyr1-net/file'],
+                                 'active': 'gyr1-off'
                              },
             'mwx1': {
-                                 'configs': ['off', 'mwx1->net', 'mwx1->net/file'],
-                                 'active': 'off'
+                                 'configs': ['mwx1-off', 'mwx1-net', 'mwx1-net/file'],
+                                 'active': 'mwx1-off'
                              },
             's330': {
-                                 'configs': ['off', 's330->net', 's330->net/file'],
-                                 'active': 'off'}
+                                 'configs': ['s330-off', 's330-net', 's330-net/file'],
+                                 'active': 's330-off'}
         })
         api.delete_configuration()
         self.assertEqual(api.get_configuration(), None)
         self.assertDictEqual(api.get_logger_configs(), {})
+
+    ############################
+    def test_refuses_a_config_shared_by_two_loggers(self):
+        """Each config belongs to exactly one logger (#758). One 'off' listed
+        by every logger used to load, then crash the first mode change with
+        MultipleObjectsReturned; now it's refused at load."""
+        api = DjangoServerAPI()
+        try:
+            api.delete_configuration()
+        except ValueError:
+            pass
+        shared = {'loggers': {'gyr1': {'configs': ['off', 'gyr1-net']},
+                              'mwx1': {'configs': ['off', 'mwx1-net']}},
+                  'modes': {'off': {'gyr1': 'off', 'mwx1': 'off'},
+                            'underway': {'gyr1': 'gyr1-net', 'mwx1': 'mwx1-net'}},
+                  'default_mode': 'off',
+                  'configs': {'off': {}, 'gyr1-net': {}, 'mwx1-net': {}}}
+        with self.assertRaises(ValueError) as cm:
+            api.load_configuration(shared)
+        self.assertIn("Config 'off' is listed by loggers gyr1, mwx1", str(cm.exception))
 
 
 ################################################################################

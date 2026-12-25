@@ -38,8 +38,8 @@ class TestAnonymousChanges(TestCase):
         self.api.get_loggers.return_value = {}
         self.api.get_modes.return_value = ['off', 'on']
         self.api.get_active_mode.return_value = 'off'
-        self.api.get_logger_config_names.return_value = ['gyr1->off', 'gyr1->net']
-        self.api.get_logger_config_name.return_value = 'gyr1->off'
+        self.api.get_logger_config_names.return_value = ['gyr1-off', 'gyr1-net']
+        self.api.get_logger_config_name.return_value = 'gyr1-off'
         self.api.get_logger_config.return_value = {'readers': []}
         patcher = mock.patch('django_gui.views.api', self.api)
         patcher.start()
@@ -80,7 +80,7 @@ class TestAnonymousChanges(TestCase):
 
     def test_anonymous_logger_config_change_refused(self):
         response = self.post('/edit_config/gyr1',
-                             {'update': 'Update', 'select_config': 'gyr1->net'})
+                             {'update': 'Update', 'select_config': 'gyr1-net'})
         self.assertEqual(response.status_code, 403)
         self.api.set_active_logger_config.assert_not_called()
 
@@ -114,8 +114,8 @@ class TestAnonymousChanges(TestCase):
     def test_logged_in_logger_config_change_allowed(self):
         self.login()
         self.post('/edit_config/gyr1',
-                  {'update': 'Update', 'select_config': 'gyr1->net'})
-        self.api.set_active_logger_config.assert_called_once_with('gyr1', 'gyr1->net')
+                  {'update': 'Update', 'select_config': 'gyr1-net'})
+        self.api.set_active_logger_config.assert_called_once_with('gyr1', 'gyr1-net')
 
     def test_logged_in_load_allowed(self):
         self.login()

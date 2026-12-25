@@ -128,6 +128,12 @@ def expand_cruise_definition(input_dict, errors: Optional[List[str]] = None,
     result = expand_logger_definitions(result, errors=errors)
     result = expand_modes(result, errors=errors)
 
+    # Each config belongs to one logger (#758)
+    for problem in check_one_logger_per_config(result):
+        if errors is None:
+            raise ValueError(problem)
+        _report_error(problem, errors)
+
     unmatched_vars = find_unmatched_variables(result)
     if unmatched_vars:
         logging.error(f'Unexpanded variables found: '
@@ -797,6 +803,55 @@ def expand_logger_definitions(input_dict, errors: Optional[List[str]] = None):
             result['loggers'][logger_name]['configs'] = new_config_list
 
     return result
+
+
+###################
+def check_one_logger_per_config(definition) -> List[str]:
+    """Each config belongs to exactly one logger: the one that lists it
+    (#758). Return a message for each config listed by more than one logger,
+    and for each mode that gives a logger a config it doesn't list, or names
+    a logger that isn't defined.
+
+    Config names are global, so the format itself doesn't stop two loggers
+    listing the same one, but everything downstream assumes they don't: a
+    list-form mode gives a config to the first logger that lists it, the
+    Django backend keys each config by its logger, and two loggers running
+    one config would be two loggers opening the same port. Expects an
+    expanded definition: loggers' configs as lists of names, modes as
+    {logger: config} dicts.
+    """
+    problems = []
+    loggers = definition.get('loggers') or {}
+    owners = {}  # config name -> the loggers that list it
+    for logger_name, logger_def in loggers.items():
+        for config_name in (logger_def or {}).get('configs') or []:
+            owners.setdefault(config_name, []).append(logger_name)
+
+    for config_name, listed_by in owners.items():
+        if len(listed_by) > 1:
+            suggested = ', '.join(f'{logger}-{config_name}' for logger in listed_by)
+            problems.append(f"Config '{config_name}' is listed by loggers "
+                            f"{', '.join(listed_by)}: each config may belong to "
+                            f"only one logger (name them e.g. {suggested})")
+
+    for mode_name, mode_configs in (definition.get('modes') or {}).items():
+        if not isinstance(mode_configs, dict):
+            continue
+        for logger_name, config_name in mode_configs.items():
+            if logger_name not in loggers:
+                problems.append(f"Mode '{mode_name}' names a logger '{logger_name}' "
+                                f"that isn't defined")
+                continue
+            if config_name in ((loggers[logger_name] or {}).get('configs') or []):
+                continue
+            if config_name not in (definition.get('configs') or {}):
+                continue  # doesn't exist at all: expand_modes reports that
+            listed_by = owners.get(config_name, [])
+            whose = (f"belongs to logger '{listed_by[0]}'" if len(listed_by) == 1
+                     else "isn't among its configs")
+            problems.append(f"Mode '{mode_name}' gives logger '{logger_name}' the "
+                            f"config '{config_name}', which {whose}")
+    return problems
 
 
 ###################

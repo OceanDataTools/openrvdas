@@ -47,7 +47,7 @@
 # value, no rule that uses its result fires, so nothing is output.
 ###############################################################################
 
-name: computed_true_winds->on
+name: computed_true_winds-on
 
 readers:
   class: CachedDataReader

@@ -33,25 +33,25 @@ class ServerAPI:
       "loggers": {
         "knud": {
           "host": "knud.pi",
-          "configs": ["off", "knud->net", "knud->file/net/db"]
+          "configs": ["off", "knud-net", "knud-file/net/db"]
         },
         "gyr1": {
-          "configs": ["off", "gyr1->net", "gyr1->file/net/db"]
+          "configs": ["off", "gyr1-net", "gyr1-file/net/db"]
         },
       "modes": {
         "off": {"knud": "off", "gyr1": "off"},
-        "port": {"knud": "off", "gyr1": "gyr1->net"},
-        "underway": { "knud": "knud->file/net/db",
-                      "gyr1": "gyr1->file/net/db"
+        "port": {"knud": "off", "gyr1": "gyr1-net"},
+        "underway": { "knud": "knud-file/net/db",
+                      "gyr1": "gyr1-file/net/db"
                     }
       },
       "default_mode": "off",
       "configs": {
         "off": {},
-        "knud->net": { config_spec },
-        "knud->file/net/db": { config_spec },
-        "gyr1->net": { config_spec },
-        "gyr1->file/net/dbnet": { config_spec }
+        "knud-net": { config_spec },
+        "knud-file/net/db": { config_spec },
+        "gyr1-net": { config_spec },
+        "gyr1-file/net/dbnet": { config_spec }
       }
     }
     ```
@@ -124,14 +124,14 @@ class ServerAPI:
     def get_logger(self, logger_id):
         """Retrieve the logger spec for the specified logger id.
         > api.get_logger('knud')
-            {"name": "knud->net", "host_id": "knud.pi", "configs":...}
+            {"name": "knud-net", "host_id": "knud.pi", "configs":...}
         """
         raise NotImplementedError('get_logger must be implemented by subclass')
 
     #############################
     def get_logger_config(self, config_name):
         """Retrieve the logger config associated with the specified name.
-        > api.get_logger_config('knud->net')
+        > api.get_logger_config('knud-net')
                { "readers": [...], "transforms": [...], "writers": [...] }
         """
         raise NotImplementedError('get_logger_config must be implemented by subclass')
@@ -153,7 +153,7 @@ class ServerAPI:
         specified logger in the specified mode. If mode is omitted,
         retrieve config name associated with the active mode.
         > api.get_logger_config_name('knud')
-            knud->net
+            knud-net
        """
         raise NotImplementedError(
             'get_logger_config_name must be implemented by subclass')
@@ -162,7 +162,7 @@ class ServerAPI:
     def get_logger_config_names(self, logger_id):
         """Retrieve list of logger config names for the specified logger.
         > api.get_logger_config_names('knud')
-            ["off", "knud->net", "knud->net/file", "knud->net/file/db"]
+            ["off", "knud-net", "knud-net/file", "knud-net/file/db"]
         """
         raise NotImplementedError(
             'get_logger_config_names must be implemented by subclass')
@@ -183,7 +183,7 @@ class ServerAPI:
     def set_active_logger_config(self, logger, config_name):
         """Set the active logger config for the specified logger to
         the specific logger_config name.
-        > api.set_active_logger_config('knud', 'knud->file/net/db')
+        > api.set_active_logger_config('knud', 'knud-file/net/db')
         """
         raise NotImplementedError(
             'set_active_logger_config must be implemented by subclass')
@@ -340,21 +340,21 @@ class ServerAPI:
     #############################
     def add_logger_config(self, logger_config_name, logger_config_spec):
         """Add a new logger config to the data store.
-        > api.add_logger_config('gyr2->net/file/db', { logger_config_spec })
+        > api.add_logger_config('gyr2-net/file/db', { logger_config_spec })
         """
         raise NotImplementedError('add_config must be implemented by subclass')
 
     #############################
     def add_logger_config_to_logger(self, config, logger_id):
         """Associate a config with a logger.
-        > api.add_logger_config_to_logger('gyr2->net/file/db', 'gyr2')
+        > api.add_logger_config_to_logger('gyr2-net/file/db', 'gyr2')
         """
         raise NotImplementedError('add_logger_config_to_logger must be implemented by subclass')
 
     #############################
     def add_logger_config_to_mode(self, config, logger_id, mode):
         """Associate a config with a logger and mode.
-        > api.add_logger_config_to_mode('gyr2->net/file/db', 'gyr2', 'underway')
+        > api.add_logger_config_to_mode('gyr2-net/file/db', 'gyr2', 'underway')
         """
         raise NotImplementedError('add_logger_config_to_mode must be implemented by subclass')
 
@@ -362,6 +362,6 @@ class ServerAPI:
     def delete_logger_config(self, config_id):
         """Delete specified config from data store (and by extension,
         from the mode and logger with which it is associated.
-        > api.delete_logger_config('gyr2->net/file/db')
+        > api.delete_logger_config('gyr2-net/file/db')
         """
         raise NotImplementedError('delete_logger_config must be implemented by subclass')

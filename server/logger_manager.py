@@ -576,8 +576,8 @@ class LoggerManager:
         """Return a dict of the current config name and current run status of
         each logger in the form, e.g.:
 
-        {'s330': {'config':'s330->net', 'status':'RUNNING'},
-         'gyr1': {'config':'gyr1->file', 'status':'FAILED'},
+        {'s330': {'config':'s330-net', 'status':'RUNNING'},
+         'gyr1': {'config':'gyr1-file', 'status':'FAILED'},
         }
 
         Possible status are EXITED, RUNNING, FAILED and STARTING. EXITED

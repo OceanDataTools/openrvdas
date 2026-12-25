@@ -35,17 +35,17 @@ SAMPLE_CRUISE_CONFIG = {
     },
     "loggers": {
         "test_logger": {
-            "configs": ["off", "test->net"]
+            "configs": ["off", "test-net"]
         }
     },
     "modes": {
         "off": {"test_logger": "off"},
-        "running": {"test_logger": "test->net"}
+        "running": {"test_logger": "test-net"}
     },
     "default_mode": "off",
     "configs": {
         "off": {},
-        "test->net": {"test_logger": "config test->net"}
+        "test-net": {"test_logger": "config test-net"}
     }
 }
 
@@ -342,13 +342,13 @@ class TestEditLoggerConfigAPIView(TestApiViewsBase):
             {
                 'update': 'true',
                 'logger_id': 'test_logger',
-                'config': 'test->net'
+                'config': 'test-net'
             },
             format='json'
         )
 
         self.assertEqual(response.status_code, 200)
-        mock_api.set_active_logger_config.assert_called_once_with('test_logger', 'test->net')
+        mock_api.set_active_logger_config.assert_called_once_with('test_logger', 'test-net')
 
     @mock.patch('django_gui.api_views._get_api')
     def test_get_loggers(self, mock_get_api):

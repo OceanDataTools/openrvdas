@@ -16,6 +16,7 @@ import gzip
 from datetime import datetime
 
 
+from logger.utils import read_config  # noqa: E402
 from server.server_api import ServerAPI  # noqa: E402
 
 DEFAULT_MAX_TRIES = 3
@@ -429,7 +430,7 @@ class SQLiteServerAPI(ServerAPI):
         """ Retrieve list of config names that are valid for the
             specified logger .
         > api.get_logger_config_names('NBP1406', 'knud')
-              ["off", "knud->net", "knud->net/file", "knud->net/file/db"]
+              ["off", "knud-net", "knud-net/file", "knud-net/file/db"]
         """
         logger = self.get_logger(logger_id)
         return logger.get('configs', [])
@@ -629,6 +630,10 @@ class SQLiteServerAPI(ServerAPI):
     def load_configuration(self, config):
         """Add a complete cruise configuration (id, modes, configs,
         default) to the data store."""
+        # Each config belongs to exactly one logger (#758)
+        problems = read_config.check_one_logger_per_config(config)
+        if problems:
+            raise ValueError('; '.join(problems))
 
         # Loaded new config, (optionally) backup old one
         if DATABASE_BACKUPS:

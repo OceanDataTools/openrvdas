@@ -4,7 +4,7 @@
   #
   # See code at logger/transforms/subsample_transform.py
 
-  name: subsample->on
+  name: subsample-on
   readers:
     class: CachedDataReader
     kwargs:

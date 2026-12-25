@@ -13,6 +13,7 @@ import sys
 import time
 
 
+from logger.utils import read_config  # noqa: E402
 from server.server_api import ServerAPI  # noqa: E402
 
 DEFAULT_MAX_TRIES = 3
@@ -153,7 +154,7 @@ class InMemoryServerAPI(ServerAPI):
     def get_logger_config_names(self, logger_id):
         """Retrieve list of config names that are valid for the specified logger .
         > api.get_logger_config_names('NBP1406', 'knud')
-              ["off", "knud->net", "knud->net/file", "knud->net/file/db"]
+              ["off", "knud-net", "knud-net/file", "knud-net/file/db"]
         """
         logger = self.get_logger(logger_id)
         return logger.get('configs', [])
@@ -313,6 +314,11 @@ class InMemoryServerAPI(ServerAPI):
     def load_configuration(self, config):
         """Add a complete cruise configuration (id, modes, configs,
         default) to the data store."""
+        # Each config belongs to exactly one logger (#758)
+        problems = read_config.check_one_logger_per_config(config)
+        if problems:
+            raise ValueError('; '.join(problems))
+
         self.config = config
         self.config['loaded_time'] = datetime.datetime.utcnow()
 
