@@ -1953,6 +1953,64 @@ class TestParseDataLoggerTemplate(unittest.TestCase):
         self.assertIs(self.reader_kwargs({'udp_reuseport': True})['reuseport'], True)
 
 
+class TestUDPDestinationDefault(unittest.TestCase):
+    """The logger templates that send records on to parse_data broadcast them
+    unless the cruise definition sets udp_destination (#702), so that every
+    reader on raw_udp_port gets a copy."""
+
+    TEMPLATES = {
+        'serial_logger_template': (
+            ['contrib/logger_templates/serial_logger_template.yaml'],
+            {'serial_port': '/dev/ttyUSB0', 'baud_rate': 9600}),
+        'serial_logger_template (from config templates)': (
+            ['contrib/config_templates/serial_reader_config_template.yaml',
+             'contrib/logger_templates/serial_logger_template_from_config_templates.yaml'],
+            {'serial_port': '/dev/ttyUSB0'}),
+        'udp_logger_template': (
+            ['contrib/logger_templates/udp_logger_template.yaml'],
+            {'reader_udp_port': 13001}),
+    }
+
+    def destinations(self, includes, logger_variables, global_variables=None):
+        """Return the destination of every UDPWriter in the expanded loggers."""
+        template = includes[-1].split('/')[-1].replace('.yaml', '')
+        if template.endswith('_from_config_templates'):
+            template = 'serial_logger_template'
+        definition = {
+            'includes': includes,
+            'variables': {'cruise': 'TEST', 'raw_udp_port': 6224,
+                          'file_root': '/var/tmp/log', **(global_variables or {})},
+            'loggers': {'inst': {'logger_template': template,
+                                 'variables': logger_variables}},
+        }
+        errors = []
+        with self.assertNoLogs(level='ERROR'):  # e.g. unexpanded variables
+            cruise = read_config.expand_cruise_definition(definition, errors=errors)
+        self.assertEqual(errors, [])
+        destinations = []
+        for config in cruise['configs'].values():
+            writers = config.get('writers') or []
+            for writer in writers if isinstance(writers, list) else [writers]:
+                if writer.get('class') == 'UDPWriter':
+                    destinations.append(writer['kwargs']['destination'])
+        self.assertTrue(destinations)
+        return destinations
+
+    def test_default_is_broadcast(self):
+        for name, (includes, logger_variables) in self.TEMPLATES.items():
+            with self.subTest(template=name):
+                self.assertEqual(set(self.destinations(includes, logger_variables)),
+                                 {'255.255.255.255'})
+
+    def test_cruise_definition_setting_wins(self):
+        for name, (includes, logger_variables) in self.TEMPLATES.items():
+            with self.subTest(template=name):
+                destinations = self.destinations(
+                    includes, logger_variables,
+                    global_variables={'udp_destination': '192.168.10.255'})
+                self.assertEqual(set(destinations), {'192.168.10.255'})
+
+
 if __name__ == "__main__":
     import argparse
 

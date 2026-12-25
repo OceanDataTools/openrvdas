@@ -11,8 +11,10 @@ logger_templates:
           kwargs:
             port: <<raw_udp_port>>
             # Set udp_reuseport: true to let other readers - e.g. 'listen
-            # --udp <port> --udp_reuseport' - share this port. Safe for
-            # broadcast data; see listen --help before using with unicast.
+            # --udp <port> --udp_reuseport' - share this port. Safe if
+            # everything sending to it broadcasts, as the serial and UDP
+            # logger templates do by default; each unicast packet goes to
+            # just one of the readers. See listen --help.
             reuseport: <<udp_reuseport|false>>
         transforms:                 # Add timestamp and logger label
         - class: ParseTransform

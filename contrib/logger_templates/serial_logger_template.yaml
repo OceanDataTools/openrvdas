@@ -1,3 +1,32 @@
+###############################################################################
+# Serial logger: reads records from a serial port, timestamps them, prefixes
+# them with the logger name and sends them on <<raw_udp_port>>; the net+file
+# config also writes them to a log file.
+#
+# Variables:
+#   serial_port      serial port to read from
+#   baud_rate        its baud rate
+#   udp_destination  optional; where records are sent for parse_data.
+#                    Default 255.255.255.255: broadcast, so every reader on
+#                    the port gets a copy, e.g. parse_data and 'listen --udp
+#                    <port> --udp_reuseport'. Broadcast reaches every host on
+#                    the subnet, so two OpenRVDAS installations on one network
+#                    (e.g. production and a test machine) need different
+#                    raw_udp_ports, or each will parse the other's data. It
+#                    also leaves only through the default route's interface:
+#                    loggers on another subnet need that subnet's broadcast
+#                    address.
+#
+# Expects these globals, as used elsewhere in the cruise definition:
+#   <<raw_udp_port>>, <<file_root>>, <<cruise>>
+###############################################################################
+
+# Default values for this template's optional variables. Files listed under
+# "includes:" are merged underneath the cruise definition, so a cruise
+# definition, or an individual logger, can override these.
+variables:
+  udp_destination: 255.255.255.255
+
 ###################
 logger_templates:
   #################
