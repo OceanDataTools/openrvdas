@@ -212,25 +212,25 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-33"><a href="#L-33"><span class="linenos"> 33</span></a><span class="sd">      "loggers": {</span>
 </span><span id="L-34"><a href="#L-34"><span class="linenos"> 34</span></a><span class="sd">        "knud": {</span>
 </span><span id="L-35"><a href="#L-35"><span class="linenos"> 35</span></a><span class="sd">          "host": "knud.pi",</span>
-</span><span id="L-36"><a href="#L-36"><span class="linenos"> 36</span></a><span class="sd">          "configs": ["off", "knud-&gt;net", "knud-&gt;file/net/db"]</span>
+</span><span id="L-36"><a href="#L-36"><span class="linenos"> 36</span></a><span class="sd">          "configs": ["off", "knud-net", "knud-file/net/db"]</span>
 </span><span id="L-37"><a href="#L-37"><span class="linenos"> 37</span></a><span class="sd">        },</span>
 </span><span id="L-38"><a href="#L-38"><span class="linenos"> 38</span></a><span class="sd">        "gyr1": {</span>
-</span><span id="L-39"><a href="#L-39"><span class="linenos"> 39</span></a><span class="sd">          "configs": ["off", "gyr1-&gt;net", "gyr1-&gt;file/net/db"]</span>
+</span><span id="L-39"><a href="#L-39"><span class="linenos"> 39</span></a><span class="sd">          "configs": ["off", "gyr1-net", "gyr1-file/net/db"]</span>
 </span><span id="L-40"><a href="#L-40"><span class="linenos"> 40</span></a><span class="sd">        },</span>
 </span><span id="L-41"><a href="#L-41"><span class="linenos"> 41</span></a><span class="sd">      "modes": {</span>
 </span><span id="L-42"><a href="#L-42"><span class="linenos"> 42</span></a><span class="sd">        "off": {"knud": "off", "gyr1": "off"},</span>
-</span><span id="L-43"><a href="#L-43"><span class="linenos"> 43</span></a><span class="sd">        "port": {"knud": "off", "gyr1": "gyr1-&gt;net"},</span>
-</span><span id="L-44"><a href="#L-44"><span class="linenos"> 44</span></a><span class="sd">        "underway": { "knud": "knud-&gt;file/net/db",</span>
-</span><span id="L-45"><a href="#L-45"><span class="linenos"> 45</span></a><span class="sd">                      "gyr1": "gyr1-&gt;file/net/db"</span>
+</span><span id="L-43"><a href="#L-43"><span class="linenos"> 43</span></a><span class="sd">        "port": {"knud": "off", "gyr1": "gyr1-net"},</span>
+</span><span id="L-44"><a href="#L-44"><span class="linenos"> 44</span></a><span class="sd">        "underway": { "knud": "knud-file/net/db",</span>
+</span><span id="L-45"><a href="#L-45"><span class="linenos"> 45</span></a><span class="sd">                      "gyr1": "gyr1-file/net/db"</span>
 </span><span id="L-46"><a href="#L-46"><span class="linenos"> 46</span></a><span class="sd">                    }</span>
 </span><span id="L-47"><a href="#L-47"><span class="linenos"> 47</span></a><span class="sd">      },</span>
 </span><span id="L-48"><a href="#L-48"><span class="linenos"> 48</span></a><span class="sd">      "default_mode": "off",</span>
 </span><span id="L-49"><a href="#L-49"><span class="linenos"> 49</span></a><span class="sd">      "configs": {</span>
 </span><span id="L-50"><a href="#L-50"><span class="linenos"> 50</span></a><span class="sd">        "off": {},</span>
-</span><span id="L-51"><a href="#L-51"><span class="linenos"> 51</span></a><span class="sd">        "knud-&gt;net": { config_spec },</span>
-</span><span id="L-52"><a href="#L-52"><span class="linenos"> 52</span></a><span class="sd">        "knud-&gt;file/net/db": { config_spec },</span>
-</span><span id="L-53"><a href="#L-53"><span class="linenos"> 53</span></a><span class="sd">        "gyr1-&gt;net": { config_spec },</span>
-</span><span id="L-54"><a href="#L-54"><span class="linenos"> 54</span></a><span class="sd">        "gyr1-&gt;file/net/dbnet": { config_spec }</span>
+</span><span id="L-51"><a href="#L-51"><span class="linenos"> 51</span></a><span class="sd">        "knud-net": { config_spec },</span>
+</span><span id="L-52"><a href="#L-52"><span class="linenos"> 52</span></a><span class="sd">        "knud-file/net/db": { config_spec },</span>
+</span><span id="L-53"><a href="#L-53"><span class="linenos"> 53</span></a><span class="sd">        "gyr1-net": { config_spec },</span>
+</span><span id="L-54"><a href="#L-54"><span class="linenos"> 54</span></a><span class="sd">        "gyr1-file/net/dbnet": { config_spec }</span>
 </span><span id="L-55"><a href="#L-55"><span class="linenos"> 55</span></a><span class="sd">      }</span>
 </span><span id="L-56"><a href="#L-56"><span class="linenos"> 56</span></a><span class="sd">    }</span>
 </span><span id="L-57"><a href="#L-57"><span class="linenos"> 57</span></a><span class="sd">    ```</span>
@@ -303,14 +303,14 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-124"><a href="#L-124"><span class="linenos">124</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="L-125"><a href="#L-125"><span class="linenos">125</span></a><span class="w">        </span><span class="sd">"""Retrieve the logger spec for the specified logger id.</span>
 </span><span id="L-126"><a href="#L-126"><span class="linenos">126</span></a><span class="sd">        &gt; api.get_logger('knud')</span>
-</span><span id="L-127"><a href="#L-127"><span class="linenos">127</span></a><span class="sd">            {"name": "knud-&gt;net", "host_id": "knud.pi", "configs":...}</span>
+</span><span id="L-127"><a href="#L-127"><span class="linenos">127</span></a><span class="sd">            {"name": "knud-net", "host_id": "knud.pi", "configs":...}</span>
 </span><span id="L-128"><a href="#L-128"><span class="linenos">128</span></a><span class="sd">        """</span>
 </span><span id="L-129"><a href="#L-129"><span class="linenos">129</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'get_logger must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="L-130"><a href="#L-130"><span class="linenos">130</span></a>
 </span><span id="L-131"><a href="#L-131"><span class="linenos">131</span></a>    <span class="c1">#############################</span>
 </span><span id="L-132"><a href="#L-132"><span class="linenos">132</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config_name</span><span class="p">):</span>
 </span><span id="L-133"><a href="#L-133"><span class="linenos">133</span></a><span class="w">        </span><span class="sd">"""Retrieve the logger config associated with the specified name.</span>
-</span><span id="L-134"><a href="#L-134"><span class="linenos">134</span></a><span class="sd">        &gt; api.get_logger_config('knud-&gt;net')</span>
+</span><span id="L-134"><a href="#L-134"><span class="linenos">134</span></a><span class="sd">        &gt; api.get_logger_config('knud-net')</span>
 </span><span id="L-135"><a href="#L-135"><span class="linenos">135</span></a><span class="sd">               { "readers": [...], "transforms": [...], "writers": [...] }</span>
 </span><span id="L-136"><a href="#L-136"><span class="linenos">136</span></a><span class="sd">        """</span>
 </span><span id="L-137"><a href="#L-137"><span class="linenos">137</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'get_logger_config must be implemented by subclass'</span><span class="p">)</span>
@@ -332,7 +332,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-153"><a href="#L-153"><span class="linenos">153</span></a><span class="sd">        specified logger in the specified mode. If mode is omitted,</span>
 </span><span id="L-154"><a href="#L-154"><span class="linenos">154</span></a><span class="sd">        retrieve config name associated with the active mode.</span>
 </span><span id="L-155"><a href="#L-155"><span class="linenos">155</span></a><span class="sd">        &gt; api.get_logger_config_name('knud')</span>
-</span><span id="L-156"><a href="#L-156"><span class="linenos">156</span></a><span class="sd">            knud-&gt;net</span>
+</span><span id="L-156"><a href="#L-156"><span class="linenos">156</span></a><span class="sd">            knud-net</span>
 </span><span id="L-157"><a href="#L-157"><span class="linenos">157</span></a><span class="sd">       """</span>
 </span><span id="L-158"><a href="#L-158"><span class="linenos">158</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="L-159"><a href="#L-159"><span class="linenos">159</span></a>            <span class="s1">'get_logger_config_name must be implemented by subclass'</span><span class="p">)</span>
@@ -341,7 +341,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-162"><a href="#L-162"><span class="linenos">162</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger_config_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="L-163"><a href="#L-163"><span class="linenos">163</span></a><span class="w">        </span><span class="sd">"""Retrieve list of logger config names for the specified logger.</span>
 </span><span id="L-164"><a href="#L-164"><span class="linenos">164</span></a><span class="sd">        &gt; api.get_logger_config_names('knud')</span>
-</span><span id="L-165"><a href="#L-165"><span class="linenos">165</span></a><span class="sd">            ["off", "knud-&gt;net", "knud-&gt;net/file", "knud-&gt;net/file/db"]</span>
+</span><span id="L-165"><a href="#L-165"><span class="linenos">165</span></a><span class="sd">            ["off", "knud-net", "knud-net/file", "knud-net/file/db"]</span>
 </span><span id="L-166"><a href="#L-166"><span class="linenos">166</span></a><span class="sd">        """</span>
 </span><span id="L-167"><a href="#L-167"><span class="linenos">167</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="L-168"><a href="#L-168"><span class="linenos">168</span></a>            <span class="s1">'get_logger_config_names must be implemented by subclass'</span><span class="p">)</span>
@@ -362,7 +362,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-183"><a href="#L-183"><span class="linenos">183</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_active_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger</span><span class="p">,</span> <span class="n">config_name</span><span class="p">):</span>
 </span><span id="L-184"><a href="#L-184"><span class="linenos">184</span></a><span class="w">        </span><span class="sd">"""Set the active logger config for the specified logger to</span>
 </span><span id="L-185"><a href="#L-185"><span class="linenos">185</span></a><span class="sd">        the specific logger_config name.</span>
-</span><span id="L-186"><a href="#L-186"><span class="linenos">186</span></a><span class="sd">        &gt; api.set_active_logger_config('knud', 'knud-&gt;file/net/db')</span>
+</span><span id="L-186"><a href="#L-186"><span class="linenos">186</span></a><span class="sd">        &gt; api.set_active_logger_config('knud', 'knud-file/net/db')</span>
 </span><span id="L-187"><a href="#L-187"><span class="linenos">187</span></a><span class="sd">        """</span>
 </span><span id="L-188"><a href="#L-188"><span class="linenos">188</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="L-189"><a href="#L-189"><span class="linenos">189</span></a>            <span class="s1">'set_active_logger_config must be implemented by subclass'</span><span class="p">)</span>
@@ -519,21 +519,21 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-340"><a href="#L-340"><span class="linenos">340</span></a>    <span class="c1">#############################</span>
 </span><span id="L-341"><a href="#L-341"><span class="linenos">341</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_config_name</span><span class="p">,</span> <span class="n">logger_config_spec</span><span class="p">):</span>
 </span><span id="L-342"><a href="#L-342"><span class="linenos">342</span></a><span class="w">        </span><span class="sd">"""Add a new logger config to the data store.</span>
-</span><span id="L-343"><a href="#L-343"><span class="linenos">343</span></a><span class="sd">        &gt; api.add_logger_config('gyr2-&gt;net/file/db', { logger_config_spec })</span>
+</span><span id="L-343"><a href="#L-343"><span class="linenos">343</span></a><span class="sd">        &gt; api.add_logger_config('gyr2-net/file/db', { logger_config_spec })</span>
 </span><span id="L-344"><a href="#L-344"><span class="linenos">344</span></a><span class="sd">        """</span>
 </span><span id="L-345"><a href="#L-345"><span class="linenos">345</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_config must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="L-346"><a href="#L-346"><span class="linenos">346</span></a>
 </span><span id="L-347"><a href="#L-347"><span class="linenos">347</span></a>    <span class="c1">#############################</span>
 </span><span id="L-348"><a href="#L-348"><span class="linenos">348</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config_to_logger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="L-349"><a href="#L-349"><span class="linenos">349</span></a><span class="w">        </span><span class="sd">"""Associate a config with a logger.</span>
-</span><span id="L-350"><a href="#L-350"><span class="linenos">350</span></a><span class="sd">        &gt; api.add_logger_config_to_logger('gyr2-&gt;net/file/db', 'gyr2')</span>
+</span><span id="L-350"><a href="#L-350"><span class="linenos">350</span></a><span class="sd">        &gt; api.add_logger_config_to_logger('gyr2-net/file/db', 'gyr2')</span>
 </span><span id="L-351"><a href="#L-351"><span class="linenos">351</span></a><span class="sd">        """</span>
 </span><span id="L-352"><a href="#L-352"><span class="linenos">352</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_logger_config_to_logger must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="L-353"><a href="#L-353"><span class="linenos">353</span></a>
 </span><span id="L-354"><a href="#L-354"><span class="linenos">354</span></a>    <span class="c1">#############################</span>
 </span><span id="L-355"><a href="#L-355"><span class="linenos">355</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config_to_mode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">,</span> <span class="n">mode</span><span class="p">):</span>
 </span><span id="L-356"><a href="#L-356"><span class="linenos">356</span></a><span class="w">        </span><span class="sd">"""Associate a config with a logger and mode.</span>
-</span><span id="L-357"><a href="#L-357"><span class="linenos">357</span></a><span class="sd">        &gt; api.add_logger_config_to_mode('gyr2-&gt;net/file/db', 'gyr2', 'underway')</span>
+</span><span id="L-357"><a href="#L-357"><span class="linenos">357</span></a><span class="sd">        &gt; api.add_logger_config_to_mode('gyr2-net/file/db', 'gyr2', 'underway')</span>
 </span><span id="L-358"><a href="#L-358"><span class="linenos">358</span></a><span class="sd">        """</span>
 </span><span id="L-359"><a href="#L-359"><span class="linenos">359</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_logger_config_to_mode must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="L-360"><a href="#L-360"><span class="linenos">360</span></a>
@@ -541,7 +541,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="L-362"><a href="#L-362"><span class="linenos">362</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">delete_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config_id</span><span class="p">):</span>
 </span><span id="L-363"><a href="#L-363"><span class="linenos">363</span></a><span class="w">        </span><span class="sd">"""Delete specified config from data store (and by extension,</span>
 </span><span id="L-364"><a href="#L-364"><span class="linenos">364</span></a><span class="sd">        from the mode and logger with which it is associated.</span>
-</span><span id="L-365"><a href="#L-365"><span class="linenos">365</span></a><span class="sd">        &gt; api.delete_logger_config('gyr2-&gt;net/file/db')</span>
+</span><span id="L-365"><a href="#L-365"><span class="linenos">365</span></a><span class="sd">        &gt; api.delete_logger_config('gyr2-net/file/db')</span>
 </span><span id="L-366"><a href="#L-366"><span class="linenos">366</span></a><span class="sd">        """</span>
 </span><span id="L-367"><a href="#L-367"><span class="linenos">367</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'delete_logger_config must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -585,25 +585,25 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-34"><a href="#ServerAPI-34"><span class="linenos"> 34</span></a><span class="sd">      "loggers": {</span>
 </span><span id="ServerAPI-35"><a href="#ServerAPI-35"><span class="linenos"> 35</span></a><span class="sd">        "knud": {</span>
 </span><span id="ServerAPI-36"><a href="#ServerAPI-36"><span class="linenos"> 36</span></a><span class="sd">          "host": "knud.pi",</span>
-</span><span id="ServerAPI-37"><a href="#ServerAPI-37"><span class="linenos"> 37</span></a><span class="sd">          "configs": ["off", "knud-&gt;net", "knud-&gt;file/net/db"]</span>
+</span><span id="ServerAPI-37"><a href="#ServerAPI-37"><span class="linenos"> 37</span></a><span class="sd">          "configs": ["off", "knud-net", "knud-file/net/db"]</span>
 </span><span id="ServerAPI-38"><a href="#ServerAPI-38"><span class="linenos"> 38</span></a><span class="sd">        },</span>
 </span><span id="ServerAPI-39"><a href="#ServerAPI-39"><span class="linenos"> 39</span></a><span class="sd">        "gyr1": {</span>
-</span><span id="ServerAPI-40"><a href="#ServerAPI-40"><span class="linenos"> 40</span></a><span class="sd">          "configs": ["off", "gyr1-&gt;net", "gyr1-&gt;file/net/db"]</span>
+</span><span id="ServerAPI-40"><a href="#ServerAPI-40"><span class="linenos"> 40</span></a><span class="sd">          "configs": ["off", "gyr1-net", "gyr1-file/net/db"]</span>
 </span><span id="ServerAPI-41"><a href="#ServerAPI-41"><span class="linenos"> 41</span></a><span class="sd">        },</span>
 </span><span id="ServerAPI-42"><a href="#ServerAPI-42"><span class="linenos"> 42</span></a><span class="sd">      "modes": {</span>
 </span><span id="ServerAPI-43"><a href="#ServerAPI-43"><span class="linenos"> 43</span></a><span class="sd">        "off": {"knud": "off", "gyr1": "off"},</span>
-</span><span id="ServerAPI-44"><a href="#ServerAPI-44"><span class="linenos"> 44</span></a><span class="sd">        "port": {"knud": "off", "gyr1": "gyr1-&gt;net"},</span>
-</span><span id="ServerAPI-45"><a href="#ServerAPI-45"><span class="linenos"> 45</span></a><span class="sd">        "underway": { "knud": "knud-&gt;file/net/db",</span>
-</span><span id="ServerAPI-46"><a href="#ServerAPI-46"><span class="linenos"> 46</span></a><span class="sd">                      "gyr1": "gyr1-&gt;file/net/db"</span>
+</span><span id="ServerAPI-44"><a href="#ServerAPI-44"><span class="linenos"> 44</span></a><span class="sd">        "port": {"knud": "off", "gyr1": "gyr1-net"},</span>
+</span><span id="ServerAPI-45"><a href="#ServerAPI-45"><span class="linenos"> 45</span></a><span class="sd">        "underway": { "knud": "knud-file/net/db",</span>
+</span><span id="ServerAPI-46"><a href="#ServerAPI-46"><span class="linenos"> 46</span></a><span class="sd">                      "gyr1": "gyr1-file/net/db"</span>
 </span><span id="ServerAPI-47"><a href="#ServerAPI-47"><span class="linenos"> 47</span></a><span class="sd">                    }</span>
 </span><span id="ServerAPI-48"><a href="#ServerAPI-48"><span class="linenos"> 48</span></a><span class="sd">      },</span>
 </span><span id="ServerAPI-49"><a href="#ServerAPI-49"><span class="linenos"> 49</span></a><span class="sd">      "default_mode": "off",</span>
 </span><span id="ServerAPI-50"><a href="#ServerAPI-50"><span class="linenos"> 50</span></a><span class="sd">      "configs": {</span>
 </span><span id="ServerAPI-51"><a href="#ServerAPI-51"><span class="linenos"> 51</span></a><span class="sd">        "off": {},</span>
-</span><span id="ServerAPI-52"><a href="#ServerAPI-52"><span class="linenos"> 52</span></a><span class="sd">        "knud-&gt;net": { config_spec },</span>
-</span><span id="ServerAPI-53"><a href="#ServerAPI-53"><span class="linenos"> 53</span></a><span class="sd">        "knud-&gt;file/net/db": { config_spec },</span>
-</span><span id="ServerAPI-54"><a href="#ServerAPI-54"><span class="linenos"> 54</span></a><span class="sd">        "gyr1-&gt;net": { config_spec },</span>
-</span><span id="ServerAPI-55"><a href="#ServerAPI-55"><span class="linenos"> 55</span></a><span class="sd">        "gyr1-&gt;file/net/dbnet": { config_spec }</span>
+</span><span id="ServerAPI-52"><a href="#ServerAPI-52"><span class="linenos"> 52</span></a><span class="sd">        "knud-net": { config_spec },</span>
+</span><span id="ServerAPI-53"><a href="#ServerAPI-53"><span class="linenos"> 53</span></a><span class="sd">        "knud-file/net/db": { config_spec },</span>
+</span><span id="ServerAPI-54"><a href="#ServerAPI-54"><span class="linenos"> 54</span></a><span class="sd">        "gyr1-net": { config_spec },</span>
+</span><span id="ServerAPI-55"><a href="#ServerAPI-55"><span class="linenos"> 55</span></a><span class="sd">        "gyr1-file/net/dbnet": { config_spec }</span>
 </span><span id="ServerAPI-56"><a href="#ServerAPI-56"><span class="linenos"> 56</span></a><span class="sd">      }</span>
 </span><span id="ServerAPI-57"><a href="#ServerAPI-57"><span class="linenos"> 57</span></a><span class="sd">    }</span>
 </span><span id="ServerAPI-58"><a href="#ServerAPI-58"><span class="linenos"> 58</span></a><span class="sd">    ```</span>
@@ -676,14 +676,14 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-125"><a href="#ServerAPI-125"><span class="linenos">125</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="ServerAPI-126"><a href="#ServerAPI-126"><span class="linenos">126</span></a><span class="w">        </span><span class="sd">"""Retrieve the logger spec for the specified logger id.</span>
 </span><span id="ServerAPI-127"><a href="#ServerAPI-127"><span class="linenos">127</span></a><span class="sd">        &gt; api.get_logger('knud')</span>
-</span><span id="ServerAPI-128"><a href="#ServerAPI-128"><span class="linenos">128</span></a><span class="sd">            {"name": "knud-&gt;net", "host_id": "knud.pi", "configs":...}</span>
+</span><span id="ServerAPI-128"><a href="#ServerAPI-128"><span class="linenos">128</span></a><span class="sd">            {"name": "knud-net", "host_id": "knud.pi", "configs":...}</span>
 </span><span id="ServerAPI-129"><a href="#ServerAPI-129"><span class="linenos">129</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-130"><a href="#ServerAPI-130"><span class="linenos">130</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'get_logger must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="ServerAPI-131"><a href="#ServerAPI-131"><span class="linenos">131</span></a>
 </span><span id="ServerAPI-132"><a href="#ServerAPI-132"><span class="linenos">132</span></a>    <span class="c1">#############################</span>
 </span><span id="ServerAPI-133"><a href="#ServerAPI-133"><span class="linenos">133</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config_name</span><span class="p">):</span>
 </span><span id="ServerAPI-134"><a href="#ServerAPI-134"><span class="linenos">134</span></a><span class="w">        </span><span class="sd">"""Retrieve the logger config associated with the specified name.</span>
-</span><span id="ServerAPI-135"><a href="#ServerAPI-135"><span class="linenos">135</span></a><span class="sd">        &gt; api.get_logger_config('knud-&gt;net')</span>
+</span><span id="ServerAPI-135"><a href="#ServerAPI-135"><span class="linenos">135</span></a><span class="sd">        &gt; api.get_logger_config('knud-net')</span>
 </span><span id="ServerAPI-136"><a href="#ServerAPI-136"><span class="linenos">136</span></a><span class="sd">               { "readers": [...], "transforms": [...], "writers": [...] }</span>
 </span><span id="ServerAPI-137"><a href="#ServerAPI-137"><span class="linenos">137</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-138"><a href="#ServerAPI-138"><span class="linenos">138</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'get_logger_config must be implemented by subclass'</span><span class="p">)</span>
@@ -705,7 +705,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-154"><a href="#ServerAPI-154"><span class="linenos">154</span></a><span class="sd">        specified logger in the specified mode. If mode is omitted,</span>
 </span><span id="ServerAPI-155"><a href="#ServerAPI-155"><span class="linenos">155</span></a><span class="sd">        retrieve config name associated with the active mode.</span>
 </span><span id="ServerAPI-156"><a href="#ServerAPI-156"><span class="linenos">156</span></a><span class="sd">        &gt; api.get_logger_config_name('knud')</span>
-</span><span id="ServerAPI-157"><a href="#ServerAPI-157"><span class="linenos">157</span></a><span class="sd">            knud-&gt;net</span>
+</span><span id="ServerAPI-157"><a href="#ServerAPI-157"><span class="linenos">157</span></a><span class="sd">            knud-net</span>
 </span><span id="ServerAPI-158"><a href="#ServerAPI-158"><span class="linenos">158</span></a><span class="sd">       """</span>
 </span><span id="ServerAPI-159"><a href="#ServerAPI-159"><span class="linenos">159</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="ServerAPI-160"><a href="#ServerAPI-160"><span class="linenos">160</span></a>            <span class="s1">'get_logger_config_name must be implemented by subclass'</span><span class="p">)</span>
@@ -714,7 +714,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-163"><a href="#ServerAPI-163"><span class="linenos">163</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger_config_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="ServerAPI-164"><a href="#ServerAPI-164"><span class="linenos">164</span></a><span class="w">        </span><span class="sd">"""Retrieve list of logger config names for the specified logger.</span>
 </span><span id="ServerAPI-165"><a href="#ServerAPI-165"><span class="linenos">165</span></a><span class="sd">        &gt; api.get_logger_config_names('knud')</span>
-</span><span id="ServerAPI-166"><a href="#ServerAPI-166"><span class="linenos">166</span></a><span class="sd">            ["off", "knud-&gt;net", "knud-&gt;net/file", "knud-&gt;net/file/db"]</span>
+</span><span id="ServerAPI-166"><a href="#ServerAPI-166"><span class="linenos">166</span></a><span class="sd">            ["off", "knud-net", "knud-net/file", "knud-net/file/db"]</span>
 </span><span id="ServerAPI-167"><a href="#ServerAPI-167"><span class="linenos">167</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-168"><a href="#ServerAPI-168"><span class="linenos">168</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="ServerAPI-169"><a href="#ServerAPI-169"><span class="linenos">169</span></a>            <span class="s1">'get_logger_config_names must be implemented by subclass'</span><span class="p">)</span>
@@ -735,7 +735,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-184"><a href="#ServerAPI-184"><span class="linenos">184</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_active_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger</span><span class="p">,</span> <span class="n">config_name</span><span class="p">):</span>
 </span><span id="ServerAPI-185"><a href="#ServerAPI-185"><span class="linenos">185</span></a><span class="w">        </span><span class="sd">"""Set the active logger config for the specified logger to</span>
 </span><span id="ServerAPI-186"><a href="#ServerAPI-186"><span class="linenos">186</span></a><span class="sd">        the specific logger_config name.</span>
-</span><span id="ServerAPI-187"><a href="#ServerAPI-187"><span class="linenos">187</span></a><span class="sd">        &gt; api.set_active_logger_config('knud', 'knud-&gt;file/net/db')</span>
+</span><span id="ServerAPI-187"><a href="#ServerAPI-187"><span class="linenos">187</span></a><span class="sd">        &gt; api.set_active_logger_config('knud', 'knud-file/net/db')</span>
 </span><span id="ServerAPI-188"><a href="#ServerAPI-188"><span class="linenos">188</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-189"><a href="#ServerAPI-189"><span class="linenos">189</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="ServerAPI-190"><a href="#ServerAPI-190"><span class="linenos">190</span></a>            <span class="s1">'set_active_logger_config must be implemented by subclass'</span><span class="p">)</span>
@@ -892,21 +892,21 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-341"><a href="#ServerAPI-341"><span class="linenos">341</span></a>    <span class="c1">#############################</span>
 </span><span id="ServerAPI-342"><a href="#ServerAPI-342"><span class="linenos">342</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_config_name</span><span class="p">,</span> <span class="n">logger_config_spec</span><span class="p">):</span>
 </span><span id="ServerAPI-343"><a href="#ServerAPI-343"><span class="linenos">343</span></a><span class="w">        </span><span class="sd">"""Add a new logger config to the data store.</span>
-</span><span id="ServerAPI-344"><a href="#ServerAPI-344"><span class="linenos">344</span></a><span class="sd">        &gt; api.add_logger_config('gyr2-&gt;net/file/db', { logger_config_spec })</span>
+</span><span id="ServerAPI-344"><a href="#ServerAPI-344"><span class="linenos">344</span></a><span class="sd">        &gt; api.add_logger_config('gyr2-net/file/db', { logger_config_spec })</span>
 </span><span id="ServerAPI-345"><a href="#ServerAPI-345"><span class="linenos">345</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-346"><a href="#ServerAPI-346"><span class="linenos">346</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_config must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="ServerAPI-347"><a href="#ServerAPI-347"><span class="linenos">347</span></a>
 </span><span id="ServerAPI-348"><a href="#ServerAPI-348"><span class="linenos">348</span></a>    <span class="c1">#############################</span>
 </span><span id="ServerAPI-349"><a href="#ServerAPI-349"><span class="linenos">349</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config_to_logger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="ServerAPI-350"><a href="#ServerAPI-350"><span class="linenos">350</span></a><span class="w">        </span><span class="sd">"""Associate a config with a logger.</span>
-</span><span id="ServerAPI-351"><a href="#ServerAPI-351"><span class="linenos">351</span></a><span class="sd">        &gt; api.add_logger_config_to_logger('gyr2-&gt;net/file/db', 'gyr2')</span>
+</span><span id="ServerAPI-351"><a href="#ServerAPI-351"><span class="linenos">351</span></a><span class="sd">        &gt; api.add_logger_config_to_logger('gyr2-net/file/db', 'gyr2')</span>
 </span><span id="ServerAPI-352"><a href="#ServerAPI-352"><span class="linenos">352</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-353"><a href="#ServerAPI-353"><span class="linenos">353</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_logger_config_to_logger must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="ServerAPI-354"><a href="#ServerAPI-354"><span class="linenos">354</span></a>
 </span><span id="ServerAPI-355"><a href="#ServerAPI-355"><span class="linenos">355</span></a>    <span class="c1">#############################</span>
 </span><span id="ServerAPI-356"><a href="#ServerAPI-356"><span class="linenos">356</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config_to_mode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">,</span> <span class="n">mode</span><span class="p">):</span>
 </span><span id="ServerAPI-357"><a href="#ServerAPI-357"><span class="linenos">357</span></a><span class="w">        </span><span class="sd">"""Associate a config with a logger and mode.</span>
-</span><span id="ServerAPI-358"><a href="#ServerAPI-358"><span class="linenos">358</span></a><span class="sd">        &gt; api.add_logger_config_to_mode('gyr2-&gt;net/file/db', 'gyr2', 'underway')</span>
+</span><span id="ServerAPI-358"><a href="#ServerAPI-358"><span class="linenos">358</span></a><span class="sd">        &gt; api.add_logger_config_to_mode('gyr2-net/file/db', 'gyr2', 'underway')</span>
 </span><span id="ServerAPI-359"><a href="#ServerAPI-359"><span class="linenos">359</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-360"><a href="#ServerAPI-360"><span class="linenos">360</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_logger_config_to_mode must be implemented by subclass'</span><span class="p">)</span>
 </span><span id="ServerAPI-361"><a href="#ServerAPI-361"><span class="linenos">361</span></a>
@@ -914,7 +914,7 @@ openrvdas<wbr>.<a href="./../server.html">server</a><wbr>.server_api    </h1>
 </span><span id="ServerAPI-363"><a href="#ServerAPI-363"><span class="linenos">363</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">delete_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config_id</span><span class="p">):</span>
 </span><span id="ServerAPI-364"><a href="#ServerAPI-364"><span class="linenos">364</span></a><span class="w">        </span><span class="sd">"""Delete specified config from data store (and by extension,</span>
 </span><span id="ServerAPI-365"><a href="#ServerAPI-365"><span class="linenos">365</span></a><span class="sd">        from the mode and logger with which it is associated.</span>
-</span><span id="ServerAPI-366"><a href="#ServerAPI-366"><span class="linenos">366</span></a><span class="sd">        &gt; api.delete_logger_config('gyr2-&gt;net/file/db')</span>
+</span><span id="ServerAPI-366"><a href="#ServerAPI-366"><span class="linenos">366</span></a><span class="sd">        &gt; api.delete_logger_config('gyr2-net/file/db')</span>
 </span><span id="ServerAPI-367"><a href="#ServerAPI-367"><span class="linenos">367</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI-368"><a href="#ServerAPI-368"><span class="linenos">368</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'delete_logger_config must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -946,25 +946,25 @@ cruise_config as follows:</p>
   "loggers": {
     "knud": {
       "host": "knud.pi",
-      "configs": ["off", "knud-&gt;net", "knud-&gt;file/net/db"]
+      "configs": ["off", "knud-net", "knud-file/net/db"]
     },
     "gyr1": {
-      "configs": ["off", "gyr1-&gt;net", "gyr1-&gt;file/net/db"]
+      "configs": ["off", "gyr1-net", "gyr1-file/net/db"]
     },
   "modes": {
     "off": {"knud": "off", "gyr1": "off"},
-    "port": {"knud": "off", "gyr1": "gyr1-&gt;net"},
-    "underway": { "knud": "knud-&gt;file/net/db",
-                  "gyr1": "gyr1-&gt;file/net/db"
+    "port": {"knud": "off", "gyr1": "gyr1-net"},
+    "underway": { "knud": "knud-file/net/db",
+                  "gyr1": "gyr1-file/net/db"
                 }
   },
   "default_mode": "off",
   "configs": {
     "off": {},
-    "knud-&gt;net": { config_spec },
-    "knud-&gt;file/net/db": { config_spec },
-    "gyr1-&gt;net": { config_spec },
-    "gyr1-&gt;file/net/dbnet": { config_spec }
+    "knud-net": { config_spec },
+    "knud-file/net/db": { config_spec },
+    "gyr1-net": { config_spec },
+    "gyr1-file/net/dbnet": { config_spec }
   }
 }
 </code></pre>
@@ -1167,7 +1167,7 @@ cruise_config as follows:</p>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.get_logger-125"><a href="#ServerAPI.get_logger-125"><span class="linenos">125</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="ServerAPI.get_logger-126"><a href="#ServerAPI.get_logger-126"><span class="linenos">126</span></a><span class="w">        </span><span class="sd">"""Retrieve the logger spec for the specified logger id.</span>
 </span><span id="ServerAPI.get_logger-127"><a href="#ServerAPI.get_logger-127"><span class="linenos">127</span></a><span class="sd">        &gt; api.get_logger('knud')</span>
-</span><span id="ServerAPI.get_logger-128"><a href="#ServerAPI.get_logger-128"><span class="linenos">128</span></a><span class="sd">            {"name": "knud-&gt;net", "host_id": "knud.pi", "configs":...}</span>
+</span><span id="ServerAPI.get_logger-128"><a href="#ServerAPI.get_logger-128"><span class="linenos">128</span></a><span class="sd">            {"name": "knud-net", "host_id": "knud.pi", "configs":...}</span>
 </span><span id="ServerAPI.get_logger-129"><a href="#ServerAPI.get_logger-129"><span class="linenos">129</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.get_logger-130"><a href="#ServerAPI.get_logger-130"><span class="linenos">130</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'get_logger must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -1177,7 +1177,7 @@ cruise_config as follows:</p>
 
 <blockquote>
   <p>api.get_logger('knud')
-      {"name": "knud->net", "host_id": "knud.pi", "configs":...}</p>
+      {"name": "knud-net", "host_id": "knud.pi", "configs":...}</p>
 </blockquote>
 </div>
 
@@ -1196,7 +1196,7 @@ cruise_config as follows:</p>
     <a class="headerlink" href="#ServerAPI.get_logger_config"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.get_logger_config-133"><a href="#ServerAPI.get_logger_config-133"><span class="linenos">133</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config_name</span><span class="p">):</span>
 </span><span id="ServerAPI.get_logger_config-134"><a href="#ServerAPI.get_logger_config-134"><span class="linenos">134</span></a><span class="w">        </span><span class="sd">"""Retrieve the logger config associated with the specified name.</span>
-</span><span id="ServerAPI.get_logger_config-135"><a href="#ServerAPI.get_logger_config-135"><span class="linenos">135</span></a><span class="sd">        &gt; api.get_logger_config('knud-&gt;net')</span>
+</span><span id="ServerAPI.get_logger_config-135"><a href="#ServerAPI.get_logger_config-135"><span class="linenos">135</span></a><span class="sd">        &gt; api.get_logger_config('knud-net')</span>
 </span><span id="ServerAPI.get_logger_config-136"><a href="#ServerAPI.get_logger_config-136"><span class="linenos">136</span></a><span class="sd">               { "readers": [...], "transforms": [...], "writers": [...] }</span>
 </span><span id="ServerAPI.get_logger_config-137"><a href="#ServerAPI.get_logger_config-137"><span class="linenos">137</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.get_logger_config-138"><a href="#ServerAPI.get_logger_config-138"><span class="linenos">138</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'get_logger_config must be implemented by subclass'</span><span class="p">)</span>
@@ -1206,7 +1206,7 @@ cruise_config as follows:</p>
             <div class="docstring"><p>Retrieve the logger config associated with the specified name.</p>
 
 <blockquote>
-  <p>api.get_logger_config('knud->net')
+  <p>api.get_logger_config('knud-net')
          { "readers": [...], "transforms": [...], "writers": [...] }</p>
 </blockquote>
 </div>
@@ -1265,7 +1265,7 @@ If mode is omitted, retrieve configs associated with the active mode.</p>
 </span><span id="ServerAPI.get_logger_config_name-154"><a href="#ServerAPI.get_logger_config_name-154"><span class="linenos">154</span></a><span class="sd">        specified logger in the specified mode. If mode is omitted,</span>
 </span><span id="ServerAPI.get_logger_config_name-155"><a href="#ServerAPI.get_logger_config_name-155"><span class="linenos">155</span></a><span class="sd">        retrieve config name associated with the active mode.</span>
 </span><span id="ServerAPI.get_logger_config_name-156"><a href="#ServerAPI.get_logger_config_name-156"><span class="linenos">156</span></a><span class="sd">        &gt; api.get_logger_config_name('knud')</span>
-</span><span id="ServerAPI.get_logger_config_name-157"><a href="#ServerAPI.get_logger_config_name-157"><span class="linenos">157</span></a><span class="sd">            knud-&gt;net</span>
+</span><span id="ServerAPI.get_logger_config_name-157"><a href="#ServerAPI.get_logger_config_name-157"><span class="linenos">157</span></a><span class="sd">            knud-net</span>
 </span><span id="ServerAPI.get_logger_config_name-158"><a href="#ServerAPI.get_logger_config_name-158"><span class="linenos">158</span></a><span class="sd">       """</span>
 </span><span id="ServerAPI.get_logger_config_name-159"><a href="#ServerAPI.get_logger_config_name-159"><span class="linenos">159</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="ServerAPI.get_logger_config_name-160"><a href="#ServerAPI.get_logger_config_name-160"><span class="linenos">160</span></a>            <span class="s1">'get_logger_config_name must be implemented by subclass'</span><span class="p">)</span>
@@ -1278,7 +1278,7 @@ retrieve config name associated with the active mode.</p>
 
 <blockquote>
   <p>api.get_logger_config_name('knud')
-      knud->net</p>
+      knud-net</p>
 </blockquote>
 </div>
 
@@ -1298,7 +1298,7 @@ retrieve config name associated with the active mode.</p>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.get_logger_config_names-163"><a href="#ServerAPI.get_logger_config_names-163"><span class="linenos">163</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_logger_config_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="ServerAPI.get_logger_config_names-164"><a href="#ServerAPI.get_logger_config_names-164"><span class="linenos">164</span></a><span class="w">        </span><span class="sd">"""Retrieve list of logger config names for the specified logger.</span>
 </span><span id="ServerAPI.get_logger_config_names-165"><a href="#ServerAPI.get_logger_config_names-165"><span class="linenos">165</span></a><span class="sd">        &gt; api.get_logger_config_names('knud')</span>
-</span><span id="ServerAPI.get_logger_config_names-166"><a href="#ServerAPI.get_logger_config_names-166"><span class="linenos">166</span></a><span class="sd">            ["off", "knud-&gt;net", "knud-&gt;net/file", "knud-&gt;net/file/db"]</span>
+</span><span id="ServerAPI.get_logger_config_names-166"><a href="#ServerAPI.get_logger_config_names-166"><span class="linenos">166</span></a><span class="sd">            ["off", "knud-net", "knud-net/file", "knud-net/file/db"]</span>
 </span><span id="ServerAPI.get_logger_config_names-167"><a href="#ServerAPI.get_logger_config_names-167"><span class="linenos">167</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.get_logger_config_names-168"><a href="#ServerAPI.get_logger_config_names-168"><span class="linenos">168</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="ServerAPI.get_logger_config_names-169"><a href="#ServerAPI.get_logger_config_names-169"><span class="linenos">169</span></a>            <span class="s1">'get_logger_config_names must be implemented by subclass'</span><span class="p">)</span>
@@ -1309,7 +1309,7 @@ retrieve config name associated with the active mode.</p>
 
 <blockquote>
   <p>api.get_logger_config_names('knud')
-      ["off", "knud->net", "knud->net/file", "knud->net/file/db"]</p>
+      ["off", "knud-net", "knud-net/file", "knud-net/file/db"]</p>
 </blockquote>
 </div>
 
@@ -1357,7 +1357,7 @@ retrieve config name associated with the active mode.</p>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.set_active_logger_config-184"><a href="#ServerAPI.set_active_logger_config-184"><span class="linenos">184</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_active_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger</span><span class="p">,</span> <span class="n">config_name</span><span class="p">):</span>
 </span><span id="ServerAPI.set_active_logger_config-185"><a href="#ServerAPI.set_active_logger_config-185"><span class="linenos">185</span></a><span class="w">        </span><span class="sd">"""Set the active logger config for the specified logger to</span>
 </span><span id="ServerAPI.set_active_logger_config-186"><a href="#ServerAPI.set_active_logger_config-186"><span class="linenos">186</span></a><span class="sd">        the specific logger_config name.</span>
-</span><span id="ServerAPI.set_active_logger_config-187"><a href="#ServerAPI.set_active_logger_config-187"><span class="linenos">187</span></a><span class="sd">        &gt; api.set_active_logger_config('knud', 'knud-&gt;file/net/db')</span>
+</span><span id="ServerAPI.set_active_logger_config-187"><a href="#ServerAPI.set_active_logger_config-187"><span class="linenos">187</span></a><span class="sd">        &gt; api.set_active_logger_config('knud', 'knud-file/net/db')</span>
 </span><span id="ServerAPI.set_active_logger_config-188"><a href="#ServerAPI.set_active_logger_config-188"><span class="linenos">188</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.set_active_logger_config-189"><a href="#ServerAPI.set_active_logger_config-189"><span class="linenos">189</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
 </span><span id="ServerAPI.set_active_logger_config-190"><a href="#ServerAPI.set_active_logger_config-190"><span class="linenos">190</span></a>            <span class="s1">'set_active_logger_config must be implemented by subclass'</span><span class="p">)</span>
@@ -1368,7 +1368,7 @@ retrieve config name associated with the active mode.</p>
 the specific logger_config name.</p>
 
 <blockquote>
-  <p>api.set_active_logger_config('knud', 'knud->file/net/db')</p>
+  <p>api.set_active_logger_config('knud', 'knud-file/net/db')</p>
 </blockquote>
 </div>
 
@@ -1849,7 +1849,7 @@ the active mode to the default mode.</p>
     <a class="headerlink" href="#ServerAPI.add_logger_config"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.add_logger_config-342"><a href="#ServerAPI.add_logger_config-342"><span class="linenos">342</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">logger_config_name</span><span class="p">,</span> <span class="n">logger_config_spec</span><span class="p">):</span>
 </span><span id="ServerAPI.add_logger_config-343"><a href="#ServerAPI.add_logger_config-343"><span class="linenos">343</span></a><span class="w">        </span><span class="sd">"""Add a new logger config to the data store.</span>
-</span><span id="ServerAPI.add_logger_config-344"><a href="#ServerAPI.add_logger_config-344"><span class="linenos">344</span></a><span class="sd">        &gt; api.add_logger_config('gyr2-&gt;net/file/db', { logger_config_spec })</span>
+</span><span id="ServerAPI.add_logger_config-344"><a href="#ServerAPI.add_logger_config-344"><span class="linenos">344</span></a><span class="sd">        &gt; api.add_logger_config('gyr2-net/file/db', { logger_config_spec })</span>
 </span><span id="ServerAPI.add_logger_config-345"><a href="#ServerAPI.add_logger_config-345"><span class="linenos">345</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.add_logger_config-346"><a href="#ServerAPI.add_logger_config-346"><span class="linenos">346</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_config must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -1858,7 +1858,7 @@ the active mode to the default mode.</p>
             <div class="docstring"><p>Add a new logger config to the data store.</p>
 
 <blockquote>
-  <p>api.add_logger_config('gyr2->net/file/db', { logger_config_spec })</p>
+  <p>api.add_logger_config('gyr2-net/file/db', { logger_config_spec })</p>
 </blockquote>
 </div>
 
@@ -1877,7 +1877,7 @@ the active mode to the default mode.</p>
     <a class="headerlink" href="#ServerAPI.add_logger_config_to_logger"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.add_logger_config_to_logger-349"><a href="#ServerAPI.add_logger_config_to_logger-349"><span class="linenos">349</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config_to_logger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">):</span>
 </span><span id="ServerAPI.add_logger_config_to_logger-350"><a href="#ServerAPI.add_logger_config_to_logger-350"><span class="linenos">350</span></a><span class="w">        </span><span class="sd">"""Associate a config with a logger.</span>
-</span><span id="ServerAPI.add_logger_config_to_logger-351"><a href="#ServerAPI.add_logger_config_to_logger-351"><span class="linenos">351</span></a><span class="sd">        &gt; api.add_logger_config_to_logger('gyr2-&gt;net/file/db', 'gyr2')</span>
+</span><span id="ServerAPI.add_logger_config_to_logger-351"><a href="#ServerAPI.add_logger_config_to_logger-351"><span class="linenos">351</span></a><span class="sd">        &gt; api.add_logger_config_to_logger('gyr2-net/file/db', 'gyr2')</span>
 </span><span id="ServerAPI.add_logger_config_to_logger-352"><a href="#ServerAPI.add_logger_config_to_logger-352"><span class="linenos">352</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.add_logger_config_to_logger-353"><a href="#ServerAPI.add_logger_config_to_logger-353"><span class="linenos">353</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_logger_config_to_logger must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -1886,7 +1886,7 @@ the active mode to the default mode.</p>
             <div class="docstring"><p>Associate a config with a logger.</p>
 
 <blockquote>
-  <p>api.add_logger_config_to_logger('gyr2->net/file/db', 'gyr2')</p>
+  <p>api.add_logger_config_to_logger('gyr2-net/file/db', 'gyr2')</p>
 </blockquote>
 </div>
 
@@ -1905,7 +1905,7 @@ the active mode to the default mode.</p>
     <a class="headerlink" href="#ServerAPI.add_logger_config_to_mode"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.add_logger_config_to_mode-356"><a href="#ServerAPI.add_logger_config_to_mode-356"><span class="linenos">356</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_logger_config_to_mode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">logger_id</span><span class="p">,</span> <span class="n">mode</span><span class="p">):</span>
 </span><span id="ServerAPI.add_logger_config_to_mode-357"><a href="#ServerAPI.add_logger_config_to_mode-357"><span class="linenos">357</span></a><span class="w">        </span><span class="sd">"""Associate a config with a logger and mode.</span>
-</span><span id="ServerAPI.add_logger_config_to_mode-358"><a href="#ServerAPI.add_logger_config_to_mode-358"><span class="linenos">358</span></a><span class="sd">        &gt; api.add_logger_config_to_mode('gyr2-&gt;net/file/db', 'gyr2', 'underway')</span>
+</span><span id="ServerAPI.add_logger_config_to_mode-358"><a href="#ServerAPI.add_logger_config_to_mode-358"><span class="linenos">358</span></a><span class="sd">        &gt; api.add_logger_config_to_mode('gyr2-net/file/db', 'gyr2', 'underway')</span>
 </span><span id="ServerAPI.add_logger_config_to_mode-359"><a href="#ServerAPI.add_logger_config_to_mode-359"><span class="linenos">359</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.add_logger_config_to_mode-360"><a href="#ServerAPI.add_logger_config_to_mode-360"><span class="linenos">360</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'add_logger_config_to_mode must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -1914,7 +1914,7 @@ the active mode to the default mode.</p>
             <div class="docstring"><p>Associate a config with a logger and mode.</p>
 
 <blockquote>
-  <p>api.add_logger_config_to_mode('gyr2->net/file/db', 'gyr2', 'underway')</p>
+  <p>api.add_logger_config_to_mode('gyr2-net/file/db', 'gyr2', 'underway')</p>
 </blockquote>
 </div>
 
@@ -1934,7 +1934,7 @@ the active mode to the default mode.</p>
             <div class="pdoc-code codehilite"><pre><span></span><span id="ServerAPI.delete_logger_config-363"><a href="#ServerAPI.delete_logger_config-363"><span class="linenos">363</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">delete_logger_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">config_id</span><span class="p">):</span>
 </span><span id="ServerAPI.delete_logger_config-364"><a href="#ServerAPI.delete_logger_config-364"><span class="linenos">364</span></a><span class="w">        </span><span class="sd">"""Delete specified config from data store (and by extension,</span>
 </span><span id="ServerAPI.delete_logger_config-365"><a href="#ServerAPI.delete_logger_config-365"><span class="linenos">365</span></a><span class="sd">        from the mode and logger with which it is associated.</span>
-</span><span id="ServerAPI.delete_logger_config-366"><a href="#ServerAPI.delete_logger_config-366"><span class="linenos">366</span></a><span class="sd">        &gt; api.delete_logger_config('gyr2-&gt;net/file/db')</span>
+</span><span id="ServerAPI.delete_logger_config-366"><a href="#ServerAPI.delete_logger_config-366"><span class="linenos">366</span></a><span class="sd">        &gt; api.delete_logger_config('gyr2-net/file/db')</span>
 </span><span id="ServerAPI.delete_logger_config-367"><a href="#ServerAPI.delete_logger_config-367"><span class="linenos">367</span></a><span class="sd">        """</span>
 </span><span id="ServerAPI.delete_logger_config-368"><a href="#ServerAPI.delete_logger_config-368"><span class="linenos">368</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'delete_logger_config must be implemented by subclass'</span><span class="p">)</span>
 </span></pre></div>
@@ -1944,7 +1944,7 @@ the active mode to the default mode.</p>
 from the mode and logger with which it is associated.</p>
 
 <blockquote>
-  <p>api.delete_logger_config('gyr2->net/file/db')</p>
+  <p>api.delete_logger_config('gyr2-net/file/db')</p>
 </blockquote>
 </div>
 
