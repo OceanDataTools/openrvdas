@@ -1899,7 +1899,8 @@ class TestUDPLoggerTemplate(unittest.TestCase):
         one - gets UDPReader's own default, so behaves exactly as before."""
         for config, reader_kwargs in self.expand().items():
             with self.subTest(config=config):
-                self.assertEqual(reader_kwargs, {'port': 13001, 'eol': None})
+                self.assertEqual(reader_kwargs,
+                                 {'port': 13001, 'eol': None, 'reuseport': False})
 
     def test_logger_can_set_eol(self):
         for config, reader_kwargs in self.expand(
@@ -1917,6 +1918,108 @@ class TestUDPLoggerTemplate(unittest.TestCase):
         reader_kwargs = self.expand(global_variables={'udp_eol': '\n'},
                                     logger_variables={'udp_eol': '\r\n'})
         self.assertEqual(reader_kwargs['net']['eol'], '\r\n')
+
+    def test_reuseport(self):
+        """udp_reuseport can be set for one logger or the whole cruise (#702)."""
+        for variables in ({'logger_variables': {'udp_reuseport': True}},
+                          {'global_variables': {'udp_reuseport': True}}):
+            with self.subTest(**variables):
+                for config, reader_kwargs in self.expand(**variables).items():
+                    self.assertIs(reader_kwargs['reuseport'], True, config)
+
+
+class TestParseDataLoggerTemplate(unittest.TestCase):
+    """parse_data_logger_template's UDPReader shares raw_udp_port unless
+    raw_udp_reuseport is false (#702)."""
+
+    def reader_kwargs(self, global_variables=None,
+                      includes=('contrib/logger_templates/parse_data_logger_template.yaml',)):
+        definition = {
+            'includes': list(includes),
+            'variables': {'raw_udp_port': 6224, 'influx_bucket_name': 'test',
+                          'parse_definition_path': 'contrib/devices/*.yaml',
+                          'data_server': 'localhost:8766',
+                          **(global_variables or {})},
+            'loggers': {'parse_data': {'logger_template': 'parse_data_logger_template'}},
+        }
+        errors = []
+        cruise = read_config.expand_cruise_definition(definition, errors=errors)
+        self.assertEqual(errors, [])
+        return cruise['configs']['parse_data-on']['readers'][0]['kwargs']
+
+    def test_default_is_shared(self):
+        self.assertIs(self.reader_kwargs()['reuseport'], True)
+
+    def test_cruise_can_stop_sharing(self):
+        self.assertIs(self.reader_kwargs({'raw_udp_reuseport': False})['reuseport'], False)
+
+    def test_udp_logger_template_doesnt_change_it(self):
+        """udp_logger_template's udp_reuseport (default false) is a separate
+        variable: including that template, as most cruise definitions do,
+        leaves parse_data sharing, and setting it doesn't affect parse_data."""
+        both = ('contrib/logger_templates/udp_logger_template.yaml',
+                'contrib/logger_templates/parse_data_logger_template.yaml')
+        self.assertIs(self.reader_kwargs(includes=both)['reuseport'], True)
+        self.assertIs(self.reader_kwargs({'udp_reuseport': False}, includes=both)['reuseport'],
+                      True)
+
+
+class TestUDPDestinationDefault(unittest.TestCase):
+    """The logger templates that send records on to parse_data broadcast them
+    unless the cruise definition sets udp_destination (#702), so that every
+    reader on raw_udp_port gets a copy."""
+
+    TEMPLATES = {
+        'serial_logger_template': (
+            ['contrib/logger_templates/serial_logger_template.yaml'],
+            {'serial_port': '/dev/ttyUSB0', 'baud_rate': 9600}),
+        'serial_logger_template (from config templates)': (
+            ['contrib/config_templates/serial_reader_config_template.yaml',
+             'contrib/logger_templates/serial_logger_template_from_config_templates.yaml'],
+            {'serial_port': '/dev/ttyUSB0'}),
+        'udp_logger_template': (
+            ['contrib/logger_templates/udp_logger_template.yaml'],
+            {'reader_udp_port': 13001}),
+    }
+
+    def destinations(self, includes, logger_variables, global_variables=None):
+        """Return the destination of every UDPWriter in the expanded loggers."""
+        template = includes[-1].split('/')[-1].replace('.yaml', '')
+        if template.endswith('_from_config_templates'):
+            template = 'serial_logger_template'
+        definition = {
+            'includes': includes,
+            'variables': {'cruise': 'TEST', 'raw_udp_port': 6224,
+                          'file_root': '/var/tmp/log', **(global_variables or {})},
+            'loggers': {'inst': {'logger_template': template,
+                                 'variables': logger_variables}},
+        }
+        errors = []
+        with self.assertNoLogs(level='ERROR'):  # e.g. unexpanded variables
+            cruise = read_config.expand_cruise_definition(definition, errors=errors)
+        self.assertEqual(errors, [])
+        destinations = []
+        for config in cruise['configs'].values():
+            writers = config.get('writers') or []
+            for writer in writers if isinstance(writers, list) else [writers]:
+                if writer.get('class') == 'UDPWriter':
+                    destinations.append(writer['kwargs']['destination'])
+        self.assertTrue(destinations)
+        return destinations
+
+    def test_default_is_broadcast(self):
+        for name, (includes, logger_variables) in self.TEMPLATES.items():
+            with self.subTest(template=name):
+                self.assertEqual(set(self.destinations(includes, logger_variables)),
+                                 {'255.255.255.255'})
+
+    def test_cruise_definition_setting_wins(self):
+        for name, (includes, logger_variables) in self.TEMPLATES.items():
+            with self.subTest(template=name):
+                destinations = self.destinations(
+                    includes, logger_variables,
+                    global_variables={'udp_destination': '192.168.10.255'})
+                self.assertEqual(set(destinations), {'192.168.10.255'})
 
 
 if __name__ == "__main__":

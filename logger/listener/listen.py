@@ -350,6 +350,23 @@ def build_arg_parser():
                         'interface you want to listen on, or a multicast '
                         'group.  NOTE: This replaces the old --network argument.')
 
+    parser.add_argument('--udp_reuseport', dest='udp_reuseport',
+                        action='store_true', default=False,
+                        help='Set SO_REUSEPORT on --udp sockets, so they can '
+                        'share a port with another reader - typically a '
+                        'running logger, to snoop on its data. The other '
+                        'reader must set it too: parse_data_logger_template '
+                        'does by default (raw_udp_reuseport), '
+                        'udp_logger_template does if udp_reuseport: true, and '
+                        'any UDPReader does with reuseport: true in its kwargs. '
+                        'On Linux both must also run as the '
+                        'same user (e.g. sudo -u rvdas listen ...). Every '
+                        'reader gets a copy of broadcast and multicast '
+                        'packets, but each unicast packet goes to only one of '
+                        'them: on Linux, all of one sender\'s packets may go '
+                        'to this one, so the running logger gets nothing '
+                        'until listen exits.')
+
     parser.add_argument('--database', dest='database', default=None,
                         help='Format: user@host:database:field1,field2,... '
                         'Read specified fields from database. If no fields are '
@@ -690,6 +707,7 @@ def listener_from_cli_args(argv, parser, parsed_args):  # noqa: C901
     transforms = []
     writers = []
     stderr_writers = []
+    warned_reuseport = False
 
     ############################
     # Parse args out. We do this in a rather non-standard way to use the
@@ -784,8 +802,16 @@ def listener_from_cli_args(argv, parser, parsed_args):  # noqa: C901
 
         if new_args.udp:
             encoding = parsed_args.encoding
+            if parsed_args.udp_reuseport and not warned_reuseport:
+                logging.warning('--udp_reuseport: sharing the port with any reader '
+                                'that also sets reuseport. Broadcast and multicast '
+                                'packets reach both, but each unicast packet goes '
+                                'to only one: a running logger may get none of '
+                                'them until listen exits.')
+                warned_reuseport = True
             for source, port in parse_addr_list(new_args.udp, '--udp', parser):
-                readers.append(UDPReader(source, port, encoding=encoding))
+                readers.append(UDPReader(source, port, encoding=encoding,
+                                         reuseport=parsed_args.udp_reuseport))
 
         if new_args.redis:
             for channel in new_args.redis.split(','):

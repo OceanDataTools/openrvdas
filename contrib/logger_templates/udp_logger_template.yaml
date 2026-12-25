@@ -9,9 +9,25 @@
 #                    packet, the separator to split packets at, e.g. "\r\n".
 #                    Records from one packet share a timestamp. By default
 #                    each packet is a single record.
+#   udp_reuseport    optional; true lets other readers - e.g. 'listen
+#                    --udp_reuseport --udp <port>' - share reader_udp_port. Safe
+#                    only if the instrument broadcasts: each unicast packet
+#                    goes to just one of the readers, so the logger may miss
+#                    data while another reader is open. See listen --help.
+#                    Default false.
+#   udp_destination  optional; where records are sent for parse_data.
+#                    Default 255.255.255.255: broadcast, so every reader on
+#                    the port gets a copy, e.g. parse_data and 'listen
+#                    --udp_reuseport --udp <port>'. Broadcast reaches every host on
+#                    the subnet, so two OpenRVDAS installations on one network
+#                    (e.g. production and a test machine) need different
+#                    raw_udp_ports, or each will parse the other's data. It
+#                    also leaves only through the default route's interface:
+#                    loggers on another subnet need that subnet's broadcast
+#                    address.
 #
 # Expects these globals, as used elsewhere in the cruise definition:
-#   <<raw_udp_port>>, <<udp_destination>>, <<file_root>>, <<cruise>>
+#   <<raw_udp_port>>, <<file_root>>, <<cruise>>
 ###############################################################################
 
 # Default values for this template's optional variables. Files listed under
@@ -19,6 +35,8 @@
 # definition, or an individual logger, can override these.
 variables:
   udp_eol: null
+  udp_reuseport: false
+  udp_destination: 255.255.255.255
 
 ###################
 logger_templates:
@@ -32,6 +50,7 @@ logger_templates:
           kwargs:
             port: <<reader_udp_port>>
             eol: <<udp_eol>>
+            reuseport: <<udp_reuseport>>
         transforms:
         - class: TimestampTransform
         - class: PrefixTransform
@@ -48,6 +67,7 @@ logger_templates:
           kwargs:
             port: <<reader_udp_port>>
             eol: <<udp_eol>>
+            reuseport: <<udp_reuseport>>
         transforms:
         - class: TimestampTransform
           mirror_to:

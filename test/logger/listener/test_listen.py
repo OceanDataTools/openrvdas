@@ -149,6 +149,45 @@ class TestCLIHelpers(unittest.TestCase):
             [('1.2.3.4', 6221), ('', 6222)])
 
     ############################
+    def test_udp_reuseport(self):
+        """--udp_reuseport sets reuseport on every --udp reader, wherever it
+        appears on the command line (#702)."""
+        for argv, expected in (
+                (['--udp', '16224'], [False]),
+                (['--udp', '16224', '--udp_reuseport'], [True]),
+                (['--udp_reuseport', '--udp', '16224,:16225'], [True, True])):
+            with self.subTest(argv=argv):
+                listener = build_listener(['listen.py'] + argv + ['--write_file', '-'],
+                                          build_arg_parser())
+                self.assertEqual([r.reuseport for r in listener.reader.readers], expected)
+
+    ############################
+    def test_udp_reuseport_warns_once(self):
+        """Using --udp_reuseport warns about unicast, once, however many
+        --udp readers there are."""
+        argv = ['listen.py', '--udp_reuseport', '--udp', '16227', '--udp', '16228',
+                '--write_file', '-']
+        with self.assertLogs(level=logging.WARNING) as logs:
+            build_listener(argv, build_arg_parser())
+        self.assertEqual(len([m for m in logs.output if 'unicast' in m]), 1)
+        with self.assertNoLogs(level=logging.WARNING):
+            build_listener(['listen.py', '--udp', '16229', '--write_file', '-'],
+                           build_arg_parser())
+
+    ############################
+    def test_udp_reuseport_shares_a_port(self):
+        """With reuseport set on both, a second reader can bind a port the
+        first holds; without it on both, it can't."""
+        from logger.readers.udp_reader import UDPReader
+        port = 16226
+        first = UDPReader(port=port, reuseport=True)._open_socket()
+        self.addCleanup(first.close)
+        second = UDPReader(port=port, reuseport=True)._open_socket()
+        second.close()
+        with self.assertRaises(OSError):
+            UDPReader(port=port)._open_socket().close()
+
+    ############################
     def test_build_listener_cli_path(self):
         parser = build_arg_parser()
         argv = ['listen.py', '--file', self.src, '--write_file', self.dest]

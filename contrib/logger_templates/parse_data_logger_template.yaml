@@ -10,6 +10,16 @@ logger_templates:
         - class: UDPReader
           kwargs:
             port: <<raw_udp_port>>
+            # Shares raw_udp_port with other readers that set reuseport,
+            # so you can watch the raw stream - 'listen --udp_reuseport
+            # --udp <port>' - without stopping this logger. Safe as long as
+            # everything sending to the port broadcasts, as the serial and
+            # UDP logger templates do by default: each unicast packet goes
+            # to just one of the readers (see listen --help). Set
+            # raw_udp_reuseport: false to stop sharing. (A separate name
+            # from udp_logger_template's udp_reuseport, which defaults to
+            # false, because a template's variables apply cruise-wide.)
+            reuseport: <<raw_udp_reuseport|true>>
         transforms:                 # Add timestamp and logger label
         - class: ParseTransform
           kwargs:
