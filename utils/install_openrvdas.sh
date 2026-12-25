@@ -641,15 +641,26 @@ function add_venv_to_login_script {
             return ;;
     esac
 
+    # The installer runs as a user with sudo rather than as root, and the
+    # RVDAS user's home is often closed to it (mode 0700 on RHEL-family
+    # systems, 0750 on Ubuntu), so look at and write the login script as
+    # $RVDAS_USER. Otherwise the checks below can't see the file, and every
+    # rerun appends another copy of the activation.
+    if [ "$RVDAS_USER" == "${SUDO_USER:-$USER}" ]; then
+        AS_RVDAS_USER=""
+    else
+        AS_RVDAS_USER="sudo -u $RVDAS_USER"
+    fi
+
     # Already pointing at this venv? Nothing to do. If a previous install
     # left a line pointing somewhere else, say so rather than adding a
     # second activation or quietly rewriting a file we don't own.
-    if [ -f "$LOGIN_SCRIPT" ]; then
-        if grep -qF "$VENV_ACTIVATE" "$LOGIN_SCRIPT"; then
+    if $AS_RVDAS_USER test -f "$LOGIN_SCRIPT"; then
+        if $AS_RVDAS_USER grep -qF "$VENV_ACTIVATE" "$LOGIN_SCRIPT"; then
             echo "$LOGIN_SCRIPT already activates ${VENV_ACTIVATE}"
             return
         fi
-        if grep -qF "$VENV_MARKER" "$LOGIN_SCRIPT"; then
+        if $AS_RVDAS_USER grep -qF "$VENV_MARKER" "$LOGIN_SCRIPT"; then
             echo "WARNING: $LOGIN_SCRIPT already has an OpenRVDAS venv line"
             echo "pointing at a different install. Leaving it alone - remove it"
             echo "by hand if you want ${VENV_ACTIVATE} activated instead."
@@ -670,14 +681,9 @@ case \$- in *i*)
 esac"
 
     echo "Adding OpenRVDAS venv activation to $LOGIN_SCRIPT"
-    # The installer runs as a user with sudo rather than as root, so write
-    # as $RVDAS_USER; otherwise a created-on-demand .bashrc ends up owned
-    # by whoever ran the install.
-    if [ "$RVDAS_USER" == "${SUDO_USER:-$USER}" ]; then
-        echo "$VENV_SNIPPET" >> "$LOGIN_SCRIPT"
-    else
-        echo "$VENV_SNIPPET" | sudo -u "$RVDAS_USER" tee -a "$LOGIN_SCRIPT" > /dev/null
-    fi
+    # Writing as $RVDAS_USER also keeps a created-on-demand login script
+    # from ending up owned by whoever ran the install.
+    echo "$VENV_SNIPPET" | $AS_RVDAS_USER tee -a "$LOGIN_SCRIPT" > /dev/null
 }
 
 # Function to check if Command Line Tools are installed
