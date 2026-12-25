@@ -25,24 +25,24 @@ cruise:
   id: test_cruise
 loggers:
   gyro:
-    configs: [gyro->off, gyro->on]
+    configs: [gyro-off, gyro-on]
 modes:
   "off":
-    gyro: gyro->off
+    gyro: gyro-off
   "on":
-    gyro: gyro->on
+    gyro: gyro-on
 default_mode: "off"
 configs:
-  gyro->off: {}
-  gyro->on:
+  gyro-off: {}
+  gyro-on:
     readers:
       class: TextFileReader
 """
 
 # A mode refers to two configs that don't exist
 BAD_REFERENCES = VALID_DEFINITION.replace(
-    'gyro: gyro->off', 'gyro: gyro->missing').replace(
-    'gyro: gyro->on\n', 'gyro: gyro->also_missing\n')
+    'gyro: gyro-off', 'gyro: gyro-missing').replace(
+    'gyro: gyro-on\n', 'gyro: gyro-also_missing\n')
 
 BAD_SYNTAX = """
 cruise:
@@ -112,8 +112,8 @@ class TestLoadErrors(TestCase):
         self.assertIn('Could not reload "%s"' % self.filename, page)
         self.assertIn('already loaded is still in effect', page)
         # We should be told about all of the problems, not just the first
-        self.assertIn("'gyro->missing'", page)
-        self.assertIn("'gyro->also_missing'", page)
+        self.assertIn("'gyro-missing'", page)
+        self.assertIn("'gyro-also_missing'", page)
         self.api.load_configuration.assert_not_called()
 
     def test_reload_syntax_error_says_what_and_where(self):
@@ -187,8 +187,8 @@ class TestLoadErrors(TestCase):
 
         self.assertIn('id="load_errors"', page)
         self.assertIn('Could not load "%s"' % self.filename, page)
-        self.assertIn("'gyro->missing'", page)
-        self.assertIn("'gyro->also_missing'", page)
+        self.assertIn("'gyro-missing'", page)
+        self.assertIn("'gyro-also_missing'", page)
         self.api.load_configuration.assert_not_called()
         self.api.set_active_mode.assert_not_called()
 

@@ -274,15 +274,15 @@ logger_templates:
         writers: {class: TextFileWriter}
 loggers:
   probe: {logger_template: probe_template}
-  plain: {configs: [plain->off, plain->on]}
+  plain: {configs: [plain-off, plain-on]}
 configs:
-  plain->off: {}
-  plain->on:
+  plain-off: {}
+  plain-on:
     readers: {class: UDPReader, kwargs: {port: 6225}}
     writer: {class: TextFileWriter}
 modes:
-  'off': {probe: probe-off, plain: plain->off}
-  'on': {probe: probe-on, plain: plain->on}
+  'off': {probe: probe-off, plain: plain-off}
+  'on': {probe: probe-on, plain: plain-on}
 """
 
 
@@ -333,7 +333,7 @@ class TestComponentModules(unittest.TestCase):
         self.assertFalse(is_valid)
         self.assertEqual(
             sorted(e.split(';')[0] for e in errors if 'unknown key' in e),
-            ["[ERROR] configs.plain->on: unknown key 'writer'",
+            ["[ERROR] configs.plain-on: unknown key 'writer'",
              "[ERROR] configs.probe-on: unknown key 'transfroms'"])
 
     def test_deprecated_key_is_a_warning(self):

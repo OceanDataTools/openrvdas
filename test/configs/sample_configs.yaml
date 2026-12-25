@@ -1,5 +1,5 @@
-eng1->net:
-  name: eng1->net
+eng1-net:
+  name: eng1-net
   readers:
     class: SerialReader
     kwargs: {baudrate: 9600, port: /tmp/tty_eng1}
@@ -13,8 +13,8 @@ eng1->net:
       writers:
         class: NetworkWriter
         kwargs: {network: ':6224'}
-gyr1->net:
-  name: gyr1->net
+gyr1-net:
+  name: gyr1-net
   readers:
     class: SerialReader
     kwargs: {baudrate: 9600, port: /tmp/tty_gyr1}
@@ -28,9 +28,9 @@ gyr1->net:
       writers:
         class: NetworkWriter
         kwargs: {network: ':6224'}
-knud->net:
+knud-net:
   host_id: knud.host
-  name: knud->net
+  name: knud-net
   readers:
     class: SerialReader
     kwargs: {baudrate: 9600, port: /tmp/tty_knud}
@@ -44,8 +44,8 @@ knud->net:
       writers:
         class: NetworkWriter
         kwargs: {network: ':6224'}
-mwx1->net:
-  name: mwx1->net
+mwx1-net:
+  name: mwx1-net
   readers:
     class: SerialReader
     kwargs: {baudrate: 9600, port: /tmp/tty_mwx1}
@@ -59,8 +59,8 @@ mwx1->net:
       writers:
         class: NetworkWriter
         kwargs: {network: ':6224'}
-rtmp->net:
-  name: rtmp->net
+rtmp-net:
+  name: rtmp-net
   readers:
     class: SerialReader
     kwargs: {baudrate: 9600, port: /tmp/tty_rtmp}
@@ -74,8 +74,8 @@ rtmp->net:
       writers:
         class: NetworkWriter
         kwargs: {network: ':6224'}
-s330->net:
-  name: s330->net
+s330-net:
+  name: s330-net
   readers:
     class: SerialReader
     kwargs: {baudrate: 9600, port: /tmp/tty_s330}

@@ -5,7 +5,7 @@ the process's stderr and relaying it to a file and/or a callback.
 Can be run from the command line as follows:
 ```
    server/logger_runner.py \
-     --config test/NBP1406/NBP1406_cruise.yaml:gyr1->net \
+     --config test/NBP1406/NBP1406_cruise.yaml:gyr1-net \
      --stderr_filename /var/log/openrvdas/loggers/gyr1.stderr
 ```
 

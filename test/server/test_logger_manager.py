@@ -28,16 +28,16 @@ def make_cruise_definition(source_file, dest_file, tail=True):
     return {
         'cruise': {'id': 'TEST'},
         'loggers': {
-            'test': {'configs': ['test->off', 'test->on']}
+            'test': {'configs': ['test-off', 'test-on']}
         },
         'modes': {
-            'off': {'test': 'test->off'},
-            'on': {'test': 'test->on'},
+            'off': {'test': 'test-off'},
+            'on': {'test': 'test-on'},
         },
         'default_mode': 'off',
         'configs': {
-            'test->off': {},
-            'test->on': {
+            'test-off': {},
+            'test-on': {
                 'readers': {
                     'class': 'TextFileReader',
                     'kwargs': {'file_spec': source_file,
@@ -116,7 +116,7 @@ class TestLoggerManager(unittest.TestCase):
         # Default mode is 'off'; its config is unrunnable, so EXITED.
         manager.update_configs()
         status = manager.get_status()
-        self.assertEqual(status['test']['config'], 'test->off')
+        self.assertEqual(status['test']['config'], 'test-off')
         self.assertEqual(status['test']['status'], 'EXITED')
 
         # Switch to 'on'; logger should start running and write output.
@@ -130,7 +130,7 @@ class TestLoggerManager(unittest.TestCase):
         api.set_active_mode('off')
         manager.update_configs()
         status = manager.get_status()
-        self.assertEqual(status['test']['config'], 'test->off')
+        self.assertEqual(status['test']['config'], 'test-off')
         self.assertEqual(status['test']['status'], 'EXITED')
 
         manager.quit()
@@ -177,7 +177,7 @@ class TestLoggerManager(unittest.TestCase):
         manager.data_server_writer = RecordingWriter()
 
         bad_config = {
-            'name': 'test->bad',
+            'name': 'test-bad',
             'readers': {'class': 'NoSuchReaderClass', 'kwargs': {}},
             'writers': {'class': 'TextFileWriter',
                         'kwargs': {'filename': self.dest_name}}

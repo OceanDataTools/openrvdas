@@ -14,7 +14,7 @@
 # This particular logger reads from the database, computes port and
 # starboard true winds and writes them back into the database.
 {
-    "name": "derived->db",
+    "name": "derived-db",
     "readers": {
         "class": "DatabaseReader",
         "kwargs": {

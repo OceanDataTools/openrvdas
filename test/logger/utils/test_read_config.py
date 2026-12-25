@@ -2022,6 +2022,69 @@ class TestUDPDestinationDefault(unittest.TestCase):
                 self.assertEqual(set(destinations), {'192.168.10.255'})
 
 
+class TestOneLoggerPerConfig(unittest.TestCase):
+    """Each config belongs to exactly one logger (#758): the one that lists
+    it. Checked after expansion, and by every backend on load."""
+
+    def setUp(self):
+        self.definition = {
+            'loggers': {'gyr1': {'configs': ['gyr1-off', 'gyr1-net']},
+                        'mwx1': {'configs': ['mwx1-off', 'mwx1-net']}},
+            'configs': {'gyr1-off': {}, 'gyr1-net': {}, 'mwx1-off': {}, 'mwx1-net': {}},
+            'modes': {'off': {'gyr1': 'gyr1-off', 'mwx1': 'mwx1-off'},
+                      'underway': {'gyr1': 'gyr1-net', 'mwx1': 'mwx1-net'}},
+            'default_mode': 'off',
+        }
+
+    def test_one_logger_per_config_passes(self):
+        self.assertEqual(read_config.check_one_logger_per_config(self.definition), [])
+        errors = []
+        read_config.expand_cruise_definition(self.definition, errors=errors)
+        self.assertEqual(errors, [])
+
+    def test_config_listed_by_two_loggers(self):
+        """The case in #758: every logger lists one shared 'off'."""
+        definition = self.definition
+        for logger in definition['loggers'].values():
+            logger['configs'][0] = 'off'
+        definition['configs']['off'] = {}
+        definition['modes']['off'] = {'gyr1': 'off', 'mwx1': 'off'}
+        problems = read_config.check_one_logger_per_config(definition)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("Config 'off' is listed by loggers gyr1, mwx1", problems[0])
+        self.assertIn('gyr1-off, mwx1-off', problems[0])  # the suggested names
+
+    def test_mode_gives_a_logger_another_loggers_config(self):
+        """The typo the rule guards against: gyr1 set to mwx1's config."""
+        self.definition['modes']['underway']['gyr1'] = 'mwx1-net'
+        self.assertEqual(read_config.check_one_logger_per_config(self.definition),
+                         ["Mode 'underway' gives logger 'gyr1' the config 'mwx1-net', "
+                          "which belongs to logger 'mwx1'"])
+
+    def test_mode_names_an_unknown_logger(self):
+        self.definition['modes']['underway']['gyr2'] = 'gyr1-net'
+        self.assertEqual(read_config.check_one_logger_per_config(self.definition),
+                         ["Mode 'underway' names a logger 'gyr2' that isn't defined"])
+
+    def test_missing_config_is_reported_once(self):
+        """A config that doesn't exist at all is expand_modes's to report."""
+        self.definition['modes']['underway']['gyr1'] = 'gyr1-TYPO'
+        self.assertEqual(read_config.check_one_logger_per_config(self.definition), [])
+        errors = []
+        read_config.expand_cruise_definition(self.definition, errors=errors)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('not found in top-level configs', errors[0])
+
+    def test_expand_cruise_definition_collects_or_raises(self):
+        self.definition['modes']['underway']['gyr1'] = 'mwx1-net'
+        errors = []
+        read_config.expand_cruise_definition(copy.deepcopy(self.definition), errors=errors)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("belongs to logger 'mwx1'", errors[0])
+        with self.assertRaises(ValueError):
+            read_config.expand_cruise_definition(self.definition)
+
+
 if __name__ == "__main__":
     import argparse
 
