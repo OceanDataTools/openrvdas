@@ -41,10 +41,13 @@ import argparse
 import importlib
 import inspect
 import logging
+import os
 import pprint
 import re
 import signal
 import sys
+import threading
+import time
 
 from os.path import dirname, realpath
 
@@ -62,6 +65,11 @@ from logger.listener.listener import Listener
 # no longer used and are dropped with a warning.
 CONFIG_KEYS = set(inspect.signature(Listener.__init__).parameters) - {'self'}
 DEPRECATED_CONFIG_KEYS = {'check_format'}
+
+# With --parent_pid, how often to check that our parent is still alive, and
+# how long to allow for an orderly shutdown once it isn't (#829).
+PARENT_CHECK_INTERVAL = 1
+PARENT_GONE_GRACE = 10
 
 
 ################################################################################
@@ -581,6 +589,13 @@ def build_arg_parser():
     parser.add_argument('--check_format', dest='check_format',
                         action='store_true', default=False, help='Deprecated ')
 
+    parser.add_argument('--parent_pid', dest='parent_pid', type=int,
+                        default=None,
+                        help='Stop when the process with this pid is no longer '
+                        'our parent. LoggerRunner passes its own pid, so a '
+                        'logger stops if the logger manager dies, rather than '
+                        'running on as an orphan.')
+
     parser.add_argument('-v', '--verbosity', dest='verbosity',
                         default=0, action='count',
                         help='Increase output verbosity')
@@ -647,13 +662,15 @@ def listener_from_config_args(argv, parser, parsed_args):
             i += 2
         elif '--config_string'.find(argv[i]) == 0:
             i += 2
+        elif '--parent_pid'.find(argv[i]) == 0:
+            i += 2
         elif argv[i] == parsed_args.config_file:
             # If the positional argument matches the config file, skip it
             i += 1
         else:
             parser.error('When --config_file or --config_string are '
-                         'specified, no other command line args except -v, '
-                         'may be used: '
+                         'specified, no other command line args except -v '
+                         'and --parent_pid may be used: '
                          '{}'.format(argv[i]))
 
     # Read config file or JSON string and instantiate.
@@ -979,9 +996,17 @@ def main(argv=None):
     parsed_args = parser.parse_args(argv[1:])
     setup_logging(parsed_args.verbosity)
 
+    # Started by a process that has already gone? Then don't start (#829).
+    parent_pid = parsed_args.parent_pid
+    if parent_pid is not None and os.getppid() != parent_pid:
+        logging.warning('Parent process %d has gone away; not starting.', parent_pid)
+        return
+
     # Whichever way we create the listener, run it.
     listener = build_listener(argv, parser, parsed_args)
     signal.signal(signal.SIGTERM, _stop_on_sigterm)
+    if parent_pid is not None:
+        stop_when_parent_dies(parent_pid)
     listener.run()
 
 
@@ -993,6 +1018,41 @@ def _stop_on_sigterm(signum, frame):
     process outright."""
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     raise KeyboardInterrupt
+
+
+def stop_when_parent_dies(parent_pid, interval=PARENT_CHECK_INTERVAL,
+                          grace=PARENT_GONE_GRACE):
+    """Stop this process once parent_pid is no longer its parent (#829).
+
+    A logger started by LoggerRunner is stopped by the logger manager, which
+    sends it SIGTERM. But if the logger manager dies without shutting down -
+    killed with SIGKILL, or by the OOM killer - nothing stops its loggers:
+    they run on as orphans, holding their serial and network ports so their
+    replacements can't start, and writing data the console can't see.
+
+    Check from a daemon thread every interval seconds, and when the parent
+    has gone, send ourselves SIGTERM, which stops the logger in an orderly
+    way (see _stop_on_sigterm, which must already be installed). If that
+    hasn't ended the process within grace seconds, exit anyway. main()
+    checks once before building the listener, so a parent that died before
+    we started is caught there.
+
+    (Linux's PR_SET_PDEATHSIG would act sooner, but fires when the *thread*
+    that started the child exits, and the logger manager starts loggers from
+    more than one thread. It also doesn't exist on macOS.)
+    """
+    def watch():
+        time.sleep(interval)
+        while os.getppid() == parent_pid:
+            time.sleep(interval)
+        logging.warning('Parent process %d has gone away; stopping.', parent_pid)
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(grace)
+        logging.error('Still running %d seconds after parent process %d went '
+                      'away; exiting.', grace, parent_pid)
+        os._exit(1)
+
+    threading.Thread(target=watch, name='parent_watchdog', daemon=True).start()
 
 
 ################################################################################

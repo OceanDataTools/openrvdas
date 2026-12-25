@@ -216,6 +216,20 @@ class TestLoggerRunner(unittest.TestCase):
         runner.quit()
 
     ############################
+    def test_logger_watches_for_our_exit(self):
+        """The logger is told our pid, so it stops if we die without
+        stopping it (#829)."""
+        runner = LoggerRunner(config=self.config)
+        runner.start()
+        try:
+            self._wait_for(lambda: self._dest_line_count() >= len(SAMPLE_DATA))
+            self.assertTrue(runner.is_alive())
+            cmd = runner.process.args
+            self.assertEqual(cmd[cmd.index('--parent_pid') + 1], str(os.getpid()))
+        finally:
+            runner.quit()
+
+    ############################
     def test_small_floats_reach_the_logger(self):
         """A small float in the config arrives as a float, not a string
         (#785). JSON wrote 0.000001 as 1e-06, which the YAML loader that

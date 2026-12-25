@@ -278,5 +278,103 @@ writers: {class: TextFileWriter, kwargs: {filename: /dev/null}}
 
 
 ################################################################################
+class TestParentPid(unittest.TestCase):
+    """With --parent_pid, as LoggerRunner starts it, a logger stops in an
+    orderly way once that process is no longer its parent, rather than
+    running on as an orphan (#829)."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))))
+    CONFIG = """
+readers: {class: TextFileReader}
+writers: {class: TextFileWriter, kwargs: {filename: <<out>>, flush: false}}
+"""
+
+    def setUp(self):
+        warnings.simplefilter('ignore', ResourceWarning)
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+        self.out = os.path.join(self.tmpdir.name, 'out.txt')
+        self.config_file = os.path.join(self.tmpdir.name, 'config.yaml')
+        with open(self.config_file, 'w') as f:
+            f.write(self.CONFIG.replace('<<out>>', self.out))
+
+    def wait_for_exit(self, pid, timeout=10):
+        """Wait for a process that isn't our child to exit; fail if it doesn't."""
+        end_time = time.time() + timeout
+        while time.time() < end_time:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(pid, signal.SIGKILL)
+        self.fail(f'process {pid} still running {timeout} seconds after its parent died')
+
+    def test_stops_when_parent_is_killed(self):
+        """The case in #829: the logger manager is killed with SIGKILL."""
+        # A stand-in for the logger manager: it starts the logger, as
+        # LoggerRunner does, prints its pid, and waits to be killed. The
+        # logger inherits its stdin, our pipe, which stays open when the
+        # parent dies, so the logger can't simply stop at end of input.
+        err = os.path.join(self.tmpdir.name, 'stderr.txt')
+        parent = subprocess.Popen(
+            [sys.executable, '-c', f"""
+import os, subprocess, sys, time
+logger = subprocess.Popen(
+    [sys.executable, '-m', 'logger.listener.listen', '--config_file',
+     {self.config_file!r}, '--parent_pid', str(os.getpid())],
+    stderr=open({err!r}, 'w'), cwd={self.ROOT!r})
+print(logger.pid, flush=True)
+time.sleep(600)
+"""], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(parent.stdin.close)
+        self.addCleanup(parent.stdout.close)
+        logger_pid = int(parent.stdout.readline())
+        parent.stdin.write(b'line one\n')
+        parent.stdin.flush()
+        time.sleep(1.5)  # read and written, but held in the writer's buffer
+
+        parent.kill()
+        parent.wait()
+        self.wait_for_exit(logger_pid)
+
+        # It stopped in an orderly way: its writer was closed, so the
+        # buffered line reached the file.
+        with open(self.out) as f:
+            self.assertEqual(f.read(), 'line one\n')
+        with open(err) as f:
+            self.assertIn(f'Parent process {parent.pid} has gone away', f.read())
+
+    def test_doesnt_start_if_parent_already_gone(self):
+        """A parent that died before the logger started - here, the pid it's
+        given isn't its parent's - means it exits without starting."""
+        process = subprocess.Popen(
+            [sys.executable, '-m', 'logger.listener.listen',
+             '--config_file', self.config_file, '--parent_pid', '1'],
+            stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.ROOT)
+        self.addCleanup(process.stdin.close)
+        self.addCleanup(process.stderr.close)
+        try:
+            self.assertEqual(process.wait(timeout=10), 0)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            self.fail('logger kept running though its parent pid was wrong')
+        self.assertIn(b'Parent process 1 has gone away; not starting',
+                      process.stderr.read())
+
+    def test_without_parent_pid_nothing_is_watched(self):
+        """listen run by hand is unaffected: no watchdog thread."""
+        with mock.patch('logger.listener.listen.stop_when_parent_dies') as watch, \
+                mock.patch('logger.listener.listen.Listener.run'):
+            from logger.listener import listen
+            listen.main(['listen.py', '--config_file', self.config_file])
+            watch.assert_not_called()
+            listen.main(['listen.py', '--config_file', self.config_file,
+                         '--parent_pid', str(os.getppid())])
+            watch.assert_called_once_with(os.getppid())
+
+
+################################################################################
 if __name__ == '__main__':
     unittest.main(warnings='ignore')
