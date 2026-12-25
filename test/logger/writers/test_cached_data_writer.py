@@ -162,6 +162,20 @@ class TestCachedDataWriter(unittest.TestCase):
         self.assertLess(time.time() - start, 1)
         self.assertTrue(writer.quit_flag)
 
+    ############################
+    def test_close_fast_while_waiting_to_reconnect(self):
+        """close() shouldn't wait out the sender's retry delay either. With
+        the data server unreachable, the sender fails to connect and sleeps
+        5 s before trying again; close() used to join it for its whole
+        timeout. (test_close_fast_when_empty only catches this when the
+        sender thread wins the race to its first connect attempt.)"""
+        writer = CachedDataWriter(data_server=NONEXISTENT_SERVER)
+        time.sleep(1)  # let the sender fail to connect and start its retry sleep
+        start = time.time()
+        writer.close(timeout=5)
+        self.assertLess(time.time() - start, 1)
+        self.assertFalse(writer.cached_data_writer_thread.is_alive())
+
 
 ################################################################################
 class CapturedLogs(logging.Handler):

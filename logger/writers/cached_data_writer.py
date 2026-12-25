@@ -119,6 +119,15 @@ class CachedDataWriter(Writer):
         """
 
         ############################
+        async def _sleep_unless_quit(self, seconds):
+            """Sleep, but wake as soon as close() asks us to quit, so a
+            logger whose data server is down stops at once rather than
+            after the retry delay."""
+            end_time = time.time() + seconds
+            while not self.quit_flag and time.time() < end_time:
+                await asyncio.sleep(min(0.2, end_time - time.time()))
+
+        ############################
         async def _async_send_records_loop(self):
             """Inner async function that actually does websocket writes
             and cleanups.
@@ -192,7 +201,7 @@ class CachedDataWriter(Writer):
                     logging.warning('CachedDataWriter websocket connection to %s '
                                     'failed; sleeping before trying again: %s',
                                     self.data_server_for_logs, str(e))
-                    await asyncio.sleep(5)
+                    await _sleep_unless_quit(self, 5)
 
         # Now call the async process in its own event loop
         self.event_loop.run_until_complete(_async_send_records_loop(self))
