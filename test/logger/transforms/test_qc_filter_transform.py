@@ -38,11 +38,12 @@ class TestQCFilterTransform(unittest.TestCase):
             self.assertEqual(q.transform(record),
                              'GravValue: 23013 > upper bound 23000.0')
 
+        # GravValue is still out, so only GravError, newly out, is reported
+        # (#717). (This used to compare two list.sort() results, which are
+        # both None, so it checked nothing.)
         record = p.transform('grv1 2017-11-04T05:12:21.273413Z 01:023013 03')
         with self.assertLogs(logging.getLogger(), logging.WARNING):
-            self.assertEqual(q.transform(record).split(';').sort(),
-                             'GravValue: 23013 > upper bound 23000; '
-                             'GravError: 3 > upper bound 2'.split(';').sort())
+            self.assertEqual(q.transform(record), 'GravError: 3 > upper bound 2.0')
 
     ############################
     def test_error(self):
@@ -74,6 +75,92 @@ class TestQCFilterTransform(unittest.TestCase):
         record = {'LFDepth': 6001}
         with self.assertLogs(logging.getLogger(), logging.WARNING):
             self.assertEqual(q.transform(record), 'The sky is falling!')
+
+
+    ############################
+    def test_stuck_value_reported_once(self):
+        """A value that stays out of bounds is reported once, not once per
+        record; going out again after recovering is reported again (#717)."""
+        q = QCFilterTransform(bounds='Depth:0:6000')
+        with self.assertLogs(level=logging.WARNING):
+            self.assertEqual(q.transform({'Depth': 7000}), 'Depth: 7000 > upper bound 6000.0')
+        with self.assertNoLogs(level=logging.WARNING):
+            for depth in (7001, 7002, 9999):
+                self.assertIsNone(q.transform({'Depth': depth}))
+            self.assertIsNone(q.transform({'Depth': 10}))  # back within bounds
+        with self.assertLogs(level=logging.WARNING):
+            self.assertEqual(q.transform({'Depth': -1}), 'Depth: -1 < lower bound 0.0')
+
+    def test_each_field_reported_as_it_goes_out(self):
+        """Without a message, each field is reported when it goes out, and a
+        field that stays out isn't repeated."""
+        q = QCFilterTransform(bounds='A:0:10,B:0:10')
+        self.assertEqual(q.transform({'A': 11, 'B': 5}), 'A: 11 > upper bound 10.0')
+        self.assertIsNone(q.transform({'A': 12, 'B': 5}))
+        self.assertEqual(q.transform({'A': 12, 'B': 11}), 'B: 11 > upper bound 10.0')
+        # Both go out at once: both reported, in the order the bounds were given
+        q = QCFilterTransform(bounds='A:0:10,B:0:10')
+        self.assertEqual(q.transform({'B': -1, 'A': 11}),
+                         'A: 11 > upper bound 10.0; B: -1 < lower bound 0.0')
+
+    def test_message_once_per_excursion(self):
+        """With a message, e.g. a logger manager command, it's sent once
+        when anything goes out, and not again, even if another field goes
+        out, until everything has recovered."""
+        q = QCFilterTransform(bounds='A:0:10,B:0:10', message='set_active_mode safe')
+        self.assertEqual(q.transform({'A': 11, 'B': 5}), 'set_active_mode safe')
+        self.assertIsNone(q.transform({'A': 11, 'B': 11}))  # B goes out too
+        self.assertIsNone(q.transform({'A': 5, 'B': 11}))   # A recovers, B still out
+        self.assertIsNone(q.transform({'A': 5, 'B': 5}))    # all back
+        self.assertEqual(q.transform({'A': 5, 'B': 99}), 'set_active_mode safe')
+
+    def test_resume_message(self):
+        """Sent once when every field is back within bounds, with or without
+        a message, and never if nothing went out."""
+        for message in ('set_active_mode safe', None):
+            with self.subTest(message=message):
+                q = QCFilterTransform(bounds='A:0:10,B:0:10', message=message,
+                                      resume_message='set_active_mode underway')
+                self.assertIsNone(q.transform({'A': 5, 'B': 5}))
+                self.assertIsNotNone(q.transform({'A': 11, 'B': 11}))
+                self.assertIsNone(q.transform({'A': 5, 'B': 11}))  # B still out
+                self.assertEqual(q.transform({'A': 5, 'B': 5}), 'set_active_mode underway')
+                self.assertIsNone(q.transform({'A': 5, 'B': 5}))
+
+    def test_missing_field_isnt_recovery(self):
+        q = QCFilterTransform(bounds='A:0:10,B:0:10', resume_message='ok again')
+        self.assertIsNotNone(q.transform({'A': 11}))
+        self.assertIsNone(q.transform({'B': 5}))        # A's state carries over
+        self.assertIsNone(q.transform({'A': 12, 'B': 5}))
+        self.assertEqual(q.transform({'A': 5}), 'ok again')
+
+    def test_non_numeric_value_is_out_of_bounds(self):
+        q = QCFilterTransform(bounds='A:0:10')
+        self.assertEqual(q.transform({'A': 'n/a'}), 'A: non-numeric value: "n/a"')
+        self.assertIsNone(q.transform({'A': None}))   # still out
+        self.assertIsNone(q.transform({'A': 3}))
+
+    def test_emit_every_record(self):
+        """The previous behaviour, for anyone relying on it."""
+        q = QCFilterTransform(bounds='A:0:10,B:0:10', emit_every_record=True,
+                              resume_message='ok again')
+        with self.assertLogs(level=logging.WARNING) as logs:
+            self.assertEqual(q.transform({'A': 11, 'B': 5}), 'A: 11 > upper bound 10.0')
+            self.assertEqual(q.transform({'A': 11, 'B': 11}),
+                             'A: 11 > upper bound 10.0; B: 11 > upper bound 10.0')
+        self.assertEqual(len(logs.output), 3)  # every violation, every record
+        self.assertEqual(q.transform({'A': 5, 'B': 5}), 'ok again')
+        q = QCFilterTransform(bounds='A:0:10', message='bad', emit_every_record=True)
+        with self.assertLogs(level=logging.WARNING):
+            self.assertEqual([q.transform({'A': 11}) for _ in range(3)], ['bad'] * 3)
+
+    def test_stuck_sensor_sends_one_command(self):
+        """The case in #717: a QC logger feeding a LoggerManagerWriter, with
+        a sensor stuck out of range for 1,000 records, sends the command once."""
+        q = QCFilterTransform(bounds='GravValue:22000:23000',
+                              message='set_active_mode safe')
+        outputs = [q.transform({'GravValue': 23500 + i}) for i in range(1000)]
+        self.assertEqual([o for o in outputs if o is not None], ['set_active_mode safe'])
 
 
 ################################################################################
