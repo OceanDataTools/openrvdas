@@ -16,7 +16,8 @@ import warnings
 from unittest import mock
 
 from logger.listener.listen import (
-    ListenerFromLoggerConfig, build_arg_parser, parse_addr_list, build_listener)
+    ListenerFromLoggerConfig, _watch_parent, build_arg_parser,
+    parse_addr_list, build_listener)
 from logger.utils.stderr_logging import StdErrLoggingHandler
 
 
@@ -230,6 +231,47 @@ class TestImportModule(unittest.TestCase):
                 ListenerFromLoggerConfig._import_module('contrib.some.driver')
         self.assertEqual(ctx.exception.name, 'somedep')
         self.assertEqual(mock_import.call_count, 1)  # no retry
+
+
+################################################################################
+class TestExitWithParent(unittest.TestCase):
+    """--exit_with_parent stops a logger when its parent process dies (#829)."""
+
+    def test_flag_accepted_with_config_file(self):
+        parser = build_arg_parser()
+        argv = ['listen.py', '--config_file', 'test/configs/simple_logger.yaml',
+                '--exit_with_parent']
+        parsed = parser.parse_args(argv[1:])
+        self.assertTrue(parsed.exit_with_parent)
+        listener = build_listener(argv, parser, parsed)
+        self.assertIsNotNone(listener)
+
+    def test_watch_parent_fires_when_parent_exits(self):
+        import threading
+        parent = subprocess.Popen(
+            [sys.executable, '-c', 'import time; time.sleep(30)'])
+        fired = threading.Event()
+        stop_watch = _watch_parent(
+            fired.set, poll_interval=0.05, parent_pid=parent.pid)
+        try:
+            self.assertFalse(fired.wait(timeout=0.15))
+            parent.kill()
+            parent.wait(timeout=5)
+            self.assertTrue(fired.wait(timeout=3.0))
+        finally:
+            if stop_watch is not None:
+                stop_watch.set()
+            if parent.poll() is None:
+                parent.kill()
+                parent.wait(timeout=5)
+
+    def test_watch_parent_stop_cancels_callback(self):
+        import threading
+        fired = threading.Event()
+        stop_watch = _watch_parent(fired.set, poll_interval=0.05)
+        self.assertIsNotNone(stop_watch)
+        stop_watch.set()
+        self.assertFalse(fired.wait(timeout=0.2))
 
 
 ################################################################################

@@ -299,6 +299,24 @@ class TestLoggerRunner(unittest.TestCase):
 
         runner.quit()
 
+    ############################
+    def test_spawns_listen_with_exit_with_parent(self):
+        """LoggerRunner passes --exit_with_parent so loggers do not outlive
+        an unclean logger_manager exit (#829)."""
+        from unittest import mock
+
+        runner = LoggerRunner(config=copy.deepcopy(self.config))
+        fake_proc = mock.MagicMock()
+        fake_proc.stderr.readline.return_value = b''
+        with mock.patch('server.logger_runner.subprocess.Popen',
+                        return_value=fake_proc) as popen_mock:
+            runner.start()
+        try:
+            cmd = popen_mock.call_args.args[0]
+            self.assertIn('--exit_with_parent', cmd)
+        finally:
+            runner.quit()
+
 
 ################################################################################
 if __name__ == '__main__':

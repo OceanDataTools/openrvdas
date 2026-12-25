@@ -236,7 +236,8 @@ class LoggerRunner:
         self.config_file_path = config_file_path
 
         cmd = [sys.executable, '-m', 'logger.listener.listen',
-               '--config_file', self.config_file_path]
+               '--config_file', self.config_file_path,
+               '--exit_with_parent']
         if self.logger_log_level <= logging.DEBUG:
             cmd += ['-v', '-v']
         elif self.logger_log_level <= logging.INFO:

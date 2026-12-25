@@ -38,13 +38,17 @@ own output:
 ```
 """
 import argparse
+import ctypes
 import importlib
 import inspect
 import logging
+import os
 import pprint
 import re
 import signal
 import sys
+import _thread
+import threading
 
 from os.path import dirname, realpath
 
@@ -578,6 +582,11 @@ def build_arg_parser():
                         help='Write to a CachedDataServer at the specified '
                         'host:port')
 
+    parser.add_argument('--exit_with_parent', dest='exit_with_parent',
+                        action='store_true', default=False,
+                        help='Exit when the parent process that started this '
+                        'logger dies (set by LoggerRunner).')
+
     parser.add_argument('--check_format', dest='check_format',
                         action='store_true', default=False, help='Deprecated ')
 
@@ -641,7 +650,7 @@ def listener_from_config_args(argv, parser, parsed_args):
     # Ensure that no other flags have been specified.
     i = 1
     while i < len(argv):
-        if argv[i] in ['-v', '--verbosity']:
+        if argv[i] in ['-v', '--verbosity', '--exit_with_parent']:
             i += 1
         elif '--config_file'.find(argv[i]) == 0:
             i += 2
@@ -652,8 +661,8 @@ def listener_from_config_args(argv, parser, parsed_args):
             i += 1
         else:
             parser.error('When --config_file or --config_string are '
-                         'specified, no other command line args except -v, '
-                         'may be used: '
+                         'specified, no other command line args except -v '
+                         'and --exit_with_parent may be used: '
                          '{}'.format(argv[i]))
 
     # Read config file or JSON string and instantiate.
@@ -967,6 +976,75 @@ def build_listener(argv, parser, parsed_args=None):
     return listener
 
 
+_PR_SET_PDEATHSIG = 1
+_PARENT_POLL_INTERVAL = 1.0
+
+
+def _watch_parent(on_exit, poll_interval=_PARENT_POLL_INTERVAL, parent_pid=None):
+    """Call on_exit once when the parent process dies.
+
+    On Linux, also asks the kernel for SIGTERM via PR_SET_PDEATHSIG so a killed
+    parent stops the logger immediately rather than waiting for the next poll.
+    The daemon thread covers macOS (no PDEATHSIG) and Windows (where ppid does
+    not change when a parent dies).
+    """
+    if parent_pid is None:
+        parent_pid = os.getppid()
+
+    if sys.platform.startswith('linux'):
+        try:
+            libc = ctypes.CDLL('libc.so.6', use_errno=True)
+            libc.prctl(_PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
+        except (OSError, AttributeError):
+            pass
+        if os.getppid() != parent_pid:
+            on_exit()
+            return None
+
+    stop_event = threading.Event()
+
+    def _monitor():
+        if sys.platform == 'win32':
+            synchronize = 0x00100000
+            wait_object_0 = 0
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(synchronize, False, parent_pid)
+            if not handle:
+                on_exit()
+                return
+            try:
+                timeout_ms = max(1, int(poll_interval * 1000))
+                while not stop_event.is_set():
+                    res = kernel32.WaitForSingleObject(handle, timeout_ms)
+                    if res == wait_object_0:
+                        on_exit()
+                        return
+            finally:
+                kernel32.CloseHandle(handle)
+        else:
+            while not stop_event.wait(poll_interval):
+                if os.getppid() != parent_pid:
+                    on_exit()
+                    return
+
+    thread = threading.Thread(name='parent_watchdog', target=_monitor, daemon=True)
+    thread.start()
+    return stop_event
+
+
+def _stop_listener_for_parent(listener):
+    """Trigger orderly listener shutdown when the parent process disappears."""
+    logging.info('Parent process exited; stopping logger.')
+    try:
+        listener.quit()
+    except Exception:
+        logging.exception('Error signalling listener quit')
+    if sys.platform == 'win32':
+        _thread.interrupt_main()
+    else:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
 ################################################################################
 def main(argv=None):
     """CLI entry point. argv defaults to sys.argv and includes the program
@@ -982,7 +1060,14 @@ def main(argv=None):
     # Whichever way we create the listener, run it.
     listener = build_listener(argv, parser, parsed_args)
     signal.signal(signal.SIGTERM, _stop_on_sigterm)
-    listener.run()
+    stop_watch = None
+    if parsed_args.exit_with_parent:
+        stop_watch = _watch_parent(lambda: _stop_listener_for_parent(listener))
+    try:
+        listener.run()
+    finally:
+        if stop_watch is not None:
+            stop_watch.set()
 
 
 def _stop_on_sigterm(signum, frame):
