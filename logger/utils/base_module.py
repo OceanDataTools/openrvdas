@@ -28,6 +28,7 @@ initialized, it will be done implicitly the first time can_process_record() or
 digest_record() are called, but with the default of quiet=False.
 """
 import inspect
+import json
 import logging
 import threading
 import time
@@ -330,13 +331,18 @@ class BaseModule:
             result = [self.module_method(self, r) for r in record if r is not None]
             return [r for r in result if r is not None]  # remove Nones
 
-        # Is record a number we can convert to a string?
-        if str in self.input_types and isinstance(record, (int, float)):
-            return str(record)
-
-        # If it's a DASRecord, serialize it as JSON
-        if str in self.input_types and isinstance(record, DASRecord):
-            return record.as_json()
+        # If the method takes strings, there's a sensible string form of a
+        # number, a DASRecord or a dict. Convert, then hand the result to
+        # the method as we do for the elements of a list: returned
+        # unprocessed, a writer would discard it and a transform would pass
+        # it on untransformed.
+        if str in self.input_types:
+            if isinstance(record, (int, float)):
+                return self.module_method(self, str(record))
+            if isinstance(record, DASRecord):
+                return self.module_method(self, record.as_json())
+            if isinstance(record, dict):
+                return self.module_method(self, json.dumps(record, default=str))
 
         # If we don't know how to deal with it
         if not self.quiet:

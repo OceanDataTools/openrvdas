@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import ast
 import glob
+import json
 import logging
 import os
 import unittest
@@ -9,6 +10,8 @@ from typing import Union
 
 from logger.transforms.transform import Transform  # noqa: E402
 from logger.utils.base_module import get_method_type_hints  # noqa: E402
+from logger.utils.das_record import DASRecord  # noqa: E402
+from logger.writers.writer import Writer  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))
@@ -204,9 +207,15 @@ class TestTransform(unittest.TestCase):
         self.assertFalse(t.can_process_record({1: 2, 2: 3}))
         self.assertTrue(t.can_process_record('str'))
 
-        # Hand transform something it can't handle. Should warn us
-        with self.assertLogs(logging.getLogger(), logging.WARNING):
+        # A dict has a string form, JSON, so a transform that takes strings
+        # gets it that way, transformed like any other string
+        with self.assertNoLogs(logging.getLogger(), logging.WARNING):
             result = t.transform({1: 2, 2: 3})
+            self.assertEqual(result, '{"1": 2, "2": 3}+')
+
+        # Hand transform something with no string form. Should warn us
+        with self.assertLogs(logging.getLogger(), logging.WARNING):
+            result = t.transform(object())
             self.assertEqual(result, None)
 
         result = t.transform(5)
@@ -220,18 +229,58 @@ class TestTransform(unittest.TestCase):
 
         # Should complain, but parse everything else in list
         with self.assertLogs(logging.getLogger(), logging.WARNING):
-            result = t.transform(['a', {1: 2, 2: 3}, 'b', None, 3.14])
+            result = t.transform(['a', object(), 'b', None, 3.14])
             self.assertEqual(result, ['a+', 'b+', '3.14+'])
 
         # Now tell it to not complain
         t = ChildTransform(quiet=True)
         # Hand transform something it can't handle. Should remain quiet, but
         # return None
-        result = t.transform({1: 2, 2: 3})
+        result = t.transform(object())
         self.assertEqual(result, None)
 
-        result = t.transform(['a', {1: 2, 2: 3}, 'b', None, 3.14])
+        result = t.transform(['a', object(), 'b', None, 3.14])
         self.assertEqual(result, ['a+', 'b+', '3.14+'])
+
+    ############################
+    def test_converted_records_are_processed(self):
+        """A number, DASRecord or dict handed to a module that takes str is
+        converted and then processed - by a writer as well as a transform.
+        Before, digest_record() returned the converted value instead: a
+        writer threw it away (FileWriter silently dropped DASRecords) and a
+        transform passed it on untransformed (PrefixTransform returned 42
+        as '42')."""
+        class Prefixer(Transform):
+            def transform(self, record: str):
+                if not self.can_process_record(record):
+                    return self.digest_record(record)
+                return 'p ' + record
+
+        class Collector(Writer):
+            def __init__(self):
+                super().__init__()
+                self.records = []
+
+            def write(self, record: str):
+                if not self.can_process_record(record):
+                    self.digest_record(record)
+                    return
+                self.records.append(record)
+
+        das = DASRecord(timestamp=1.5, data_id='x', fields={'a': 1})
+        d = {'timestamp': 1.5, 'fields': {'a': 1}}
+        for module, get in ((Prefixer(), lambda m, r: m.transform(r)),
+                            (Collector(), lambda m, r: (m.write(r), m.records.pop())[1])):
+            with self.subTest(module=type(module).__name__):
+                with self.assertNoLogs(logging.getLogger(), logging.WARNING):
+                    prefix = 'p ' if isinstance(module, Prefixer) else ''
+                    self.assertEqual(get(module, 42), prefix + '42')
+                    self.assertEqual(get(module, 3.5), prefix + '3.5')
+                    self.assertEqual(get(module, das).replace('p ', '', 1), das.as_json())
+                    self.assertEqual(get(module, d).replace('p ', '', 1), json.dumps(d))
+                    # and a list of them, element by element
+                    if isinstance(module, Prefixer):
+                        self.assertEqual(module.transform([1, d]), ['p 1', 'p ' + json.dumps(d)])
 
     ############################
     def test_no_type_hints(self):

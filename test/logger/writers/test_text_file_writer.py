@@ -71,8 +71,11 @@ class TestTextFileWriter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdirname:
             writer = TextFileWriter(tmpdirname + '/f')
             writer.write('str')  # Should not complain
+            writer.write({1: 2})  # A dict has a string form: JSON
             with self.assertLogs(logging.getLogger(), logging.WARNING):
-                writer.write({1: 2})  # Should complain that can't write dicts
+                writer.write(object())  # Should complain: no string form
+            with open(tmpdirname + '/f') as f:
+                self.assertEqual(f.read(), 'str\n{"1": 2}\n')
 
     ############################
     def test_split(self):
