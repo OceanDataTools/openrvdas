@@ -4,7 +4,7 @@
 import logging
 import statistics
 import unittest
-from math import exp
+from math import atan2, cos, degrees, exp, hypot, radians
 
 from logger.transforms.interpolation_transform import (  # noqa: E402
     InterpolationTransform, _reject_outliers, _circular_std_dev, interpolate)
@@ -919,6 +919,149 @@ class TestWeightedAverages(unittest.TestCase):
                     InterpolationTransform(
                         [dict(sources=['X'], window=20, result_prefix='Avg', **options)],
                         10, 20)
+
+
+class TestWindAverages(unittest.TestCase):
+    """vector_average and wind_steadiness, from a speed/direction pair
+    (issue #675)."""
+
+    PAIR = {'speed': 'Speed', 'direction': 'Dir'}
+
+    def setUp(self):
+        logging.getLogger().setLevel(logging.ERROR)
+
+    def wind(self, pairs, algorithm, **options):
+        """interpolate() a list of (speed, direction) readings, one a second,
+        at the middle of a window that holds them all."""
+        values = [(1000 + i, pair) for i, pair in enumerate(pairs)]
+        return interpolate({'type': algorithm, 'window': 2 * len(pairs), **options},
+                           values, 1000 + len(pairs) // 2, 2000)
+
+    def run_transform(self, field_spec, records, seconds=100):
+        """Feed records(second) -> fields one a second; return {output time:
+        output fields} once the window is full."""
+        transform = InterpolationTransform(field_spec, 10, 20)
+        results = {}
+        for second in range(seconds):
+            for fields in records(second):
+                for r in transform.transform(DASRecord(timestamp=1000 + second,
+                                                       fields=fields)) or []:
+                    if r['timestamp'] - 1000 >= 20:
+                        results[r['timestamp'] - 1000] = r['fields']
+        return results
+
+    ############################
+    def test_weighted_by_speed(self):
+        """The case in #675: a sustained 30 knots from 90 and a 1-knot puff
+        from 0 average to almost 90, not polar_average's 45."""
+        pairs = [(30, 90), (1, 0)] * 5
+        self.assertAlmostEqual(self.wind(pairs, 'vector_average'),
+                               degrees(atan2(15, 0.5)))  # 88.09
+        self.assertAlmostEqual(self.wind(pairs, 'wind_steadiness'),
+                               hypot(15, 0.5) / 15.5)    # 0.968
+        directions = [(1000 + i, d) for i, (s, d) in enumerate(pairs)]
+        self.assertAlmostEqual(interpolate({'type': 'polar_average', 'window': 20},
+                                           directions, 1005, 2000), 45)
+
+    def test_steady_wind(self):
+        pairs = [(12, 200)] * 10
+        self.assertAlmostEqual(self.wind(pairs, 'vector_average'), 200)
+        self.assertAlmostEqual(self.wind(pairs, 'wind_steadiness'), 1.0)
+
+    def test_either_side_of_north(self):
+        pairs = [(10, 350), (10, 10)] * 5
+        self.assertAlmostEqual(self.wind(pairs, 'vector_average'), 0)
+        self.assertLess(self.wind(pairs, 'vector_average'), 360)
+        self.assertAlmostEqual(self.wind(pairs, 'wind_steadiness'), cos(radians(10)))
+
+    def test_cancelling_winds_have_no_direction(self):
+        """Equal winds from opposite directions: steadiness 0, and no
+        direction rather than an angle of rounding error (polar_average
+        says 90)."""
+        pairs = [(10, 0), (10, 180)] * 5
+        self.assertIsNone(self.wind(pairs, 'vector_average'))
+        self.assertAlmostEqual(self.wind(pairs, 'wind_steadiness'), 0)
+
+    def test_calm_has_no_direction_or_steadiness(self):
+        pairs = [(0, 45)] * 10
+        self.assertIsNone(self.wind(pairs, 'vector_average'))
+        self.assertIsNone(self.wind(pairs, 'wind_steadiness'))
+
+    def test_missing_values_and_min_count(self):
+        nan = float('nan')
+        pairs = [(10, 90), (nan, 0), (None, 0), (10, nan), (10, 90)]
+        values = [(1000 + i, pair) for i, pair in enumerate(pairs)]
+        # Only the two complete pairs count, toward min_count too
+        self.assertAlmostEqual(interpolate({'type': 'vector_average', 'window': 10},
+                                           values, 1002, 2000), 90)
+        for algorithm in ('vector_average', 'wind_steadiness'):
+            self.assertIsNone(interpolate({'type': algorithm, 'window': 10,
+                                           'min_count': 3}, values, 1002, 2000))
+
+    def test_through_the_transform(self):
+        """Speed and direction in the same records, alongside other
+        algorithms on the same fields; outputs named after the direction."""
+        field_spec = [
+            dict(sources=['Speed'], algorithm='boxcar_average', window=20,
+                 result_prefix='Avg'),
+            dict(sources=[self.PAIR], algorithm='vector_average', window=20,
+                 result_prefix='Avg'),
+            dict(sources=[self.PAIR], algorithm='wind_steadiness', window=20,
+                 result_prefix='Steadiness'),
+            dict(sources=['Dir'], algorithm='polar_average', window=20,
+                 result_prefix='Polar'),
+        ]
+        # Alternately 30 knots from 90 and 1 knot from 0, as above
+        results = self.run_transform(
+            field_spec, lambda second: [{'Speed': 30, 'Dir': 90} if second % 2
+                                        else {'Speed': 1, 'Dir': 0}])
+        self.assertTrue(results)
+        for t, fields in results.items():
+            self.assertEqual(set(fields), {'AvgSpeed', 'AvgDir', 'SteadinessDir',
+                                           'PolarDir'}, t)
+            # 21 readings in each window, so the mix is 10/11 either way
+            self.assertGreater(fields['AvgDir'], 87, t)
+            self.assertLess(fields['AvgDir'], 89.5, t)
+            self.assertGreater(fields['SteadinessDir'], 0.95, t)
+            self.assertLess(abs(fields['PolarDir'] - 45), 3, t)
+
+    def test_dict_form(self):
+        field_spec = {'MeanWindDir': {'source': self.PAIR,
+                                      'algorithm': {'type': 'vector_average',
+                                                    'window': 20}}}
+        results = self.run_transform(
+            field_spec, lambda second: [{'Speed': 12, 'Dir': 200}])
+        self.assertTrue(results)
+        for fields in results.values():
+            self.assertAlmostEqual(fields['MeanWindDir'], 200)
+
+    def test_only_readings_with_a_partner_are_paired(self):
+        """Speed and direction arriving in separate records, at different
+        times, have no partners, so give no output."""
+        field_spec = [dict(sources=[self.PAIR], algorithm='vector_average',
+                           window=20, result_prefix='Avg')]
+        results = self.run_transform(
+            field_spec, lambda second: [{'Speed': 10} if second % 2 else {'Dir': 90}])
+        self.assertEqual(results, {})
+
+    def test_invalid_sources_rejected_at_startup(self):
+        for spec in (dict(sources=['Dir'], algorithm='vector_average'),
+                     dict(sources=['Dir'], algorithm='wind_steadiness'),
+                     dict(sources=[self.PAIR], algorithm='boxcar_average'),
+                     dict(sources=[self.PAIR], algorithm='polar_average'),
+                     dict(sources=[{'speed': 'Speed'}], algorithm='vector_average'),
+                     dict(sources=[{'speed': 'Speed', 'direction': 'Dir', 'gust': 'G'}],
+                          algorithm='vector_average'),
+                     dict(sources=[self.PAIR], algorithm='vector_average',
+                          outlier_mads=3)):
+            with self.subTest(spec=spec):
+                with self.assertRaises(ValueError):
+                    InterpolationTransform(
+                        [dict(window=20, result_prefix='Avg', **spec)], 10, 20)
+        with self.assertRaises(ValueError):
+            InterpolationTransform({'AvgDir': {'source': 'Dir',
+                                               'algorithm': {'type': 'vector_average'}}},
+                                   10, 20)
 
 
 if __name__ == '__main__':
