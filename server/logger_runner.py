@@ -235,8 +235,10 @@ class LoggerRunner:
             yaml.safe_dump(self.config, config_file, sort_keys=False)
         self.config_file_path = config_file_path
 
+        # --parent_pid: stop the logger if we die without stopping it (#829)
         cmd = [sys.executable, '-m', 'logger.listener.listen',
-               '--config_file', self.config_file_path]
+               '--config_file', self.config_file_path,
+               '--parent_pid', str(os.getpid())]
         if self.logger_log_level <= logging.DEBUG:
             cmd += ['-v', '-v']
         elif self.logger_log_level <= logging.INFO:
