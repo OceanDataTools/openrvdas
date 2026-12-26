@@ -35,35 +35,36 @@ def __detect_maxsize():
     s = socket.socket(family=socket.AF_INET, type=socket.SOCK_DGRAM,
                       proto=socket.IPPROTO_UDP)
 
-    # start with the maximum allowable size of a UDP packet, and work our way
-    # down one byte at a time.
-    #
-    # FIXME: I know, I know.  Lame, slow, etc, a binary search would be "most
-    #        correct", but I don't feel like making this go faster right now.
-    #        And it's only done once, so whatever.
-    #
-    trysize = 65535
-    while trysize > 0:
+    # Binary search for the largest datagram we're allowed to send, between
+    # 1 and the largest a UDP packet can be. This runs whenever the module is
+    # imported, i.e. on every logger start. It used to try every size from
+    # 65535 down, one at a time: fine on Linux, whose limit is about 65507,
+    # but MacOS's is 9216, so that was some 56,000 failed sends, taking
+    # several seconds, every time.
+    smallest_failure = 65536
+    largest_success = 0
+    while largest_success + 1 < smallest_failure:
+        trysize = (largest_success + smallest_failure) // 2
         logging.debug("__detect_maxsize: trying %d", trysize)
         try:
             s.sendto(b'a'*trysize, ('127.0.0.1', 9999))
         except OSError as e:
             if e.errno == errno.EMSGSIZE:
-                trysize -= 1
+                smallest_failure = trysize
                 continue
-            else:
-                # For whatever reason, this won't work... print a warning
-                logging.warning("__detect_maxsize: send() failed: %s", str(e))
-                break
-        # outstanding!
-        break
+            # For whatever reason, this won't work... print a warning
+            logging.warning("__detect_maxsize: send() failed: %s", str(e))
+            largest_success = 0
+            break
+        largest_success = trysize
+    s.close()
 
-    if not trysize:
+    if not largest_success:
         logging.warning("Failed to autodetect maximum UDP datagram size. "
                         "Record fragmentation disabled")
     else:
-        logging.info("Detected maximum UDP datagram size %d", trysize)
-        MAXSIZE = trysize
+        logging.info("Detected maximum UDP datagram size %d", largest_success)
+        MAXSIZE = largest_success
 
 
 # attempt to detect maximum datagram size when module is loaded
