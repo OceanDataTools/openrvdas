@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import errno
 import logging
 import mmap
 import signal
@@ -7,7 +8,9 @@ import socket
 import threading
 import time
 import unittest
+from unittest import mock
 
+from logger.writers import udp_writer  # noqa E402
 from logger.writers.udp_writer import UDPWriter  # noqa E402
 
 SAMPLE_DATA = ['f1 line 1',
@@ -203,6 +206,50 @@ class TestUDPWriter(unittest.TestCase):
             self.assertTrue(False, 'UDPReader timed out in test - is port '
                             '%s open?' % port)
         signal.alarm(0)
+
+
+class TestDetectMaxsize(unittest.TestCase):
+    """The datagram-size probe that runs when udp_writer is imported. It
+    tried every size from 65535 down, one at a time: on MacOS, whose limit is
+    9216, some 56,000 failed sends, adding seconds to every logger start."""
+
+    def detect(self, limit=None, error=None):
+        """Run the probe against a fake socket that refuses datagrams over
+        limit with EMSGSIZE (or every send with error); return what it
+        detected and the sizes it tried."""
+        sends = []
+
+        class FakeSocket:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def sendto(self, data, address):
+                sends.append(len(data))
+                if error:
+                    raise OSError(error, 'refused')
+                if len(data) > limit:
+                    raise OSError(errno.EMSGSIZE, 'Message too long')
+
+            def close(self):
+                pass
+
+        with mock.patch.object(udp_writer, 'MAXSIZE', None), \
+                mock.patch('logger.writers.udp_writer.socket.socket', FakeSocket):
+            getattr(udp_writer, '__detect_maxsize')()
+            return udp_writer.MAXSIZE, sends
+
+    def test_finds_the_limit_in_a_few_sends(self):
+        for limit in (9216, 65507, 65535, 1):  # MacOS, Linux, the edges
+            with self.subTest(limit=limit):
+                found, sends = self.detect(limit)
+                self.assertEqual(found, limit)
+                self.assertLessEqual(len(sends), 17)
+
+    def test_other_errors_disable_fragmentation(self):
+        with self.assertLogs(level=logging.WARNING):
+            found, sends = self.detect(error=errno.ENETUNREACH)
+        self.assertIsNone(found)
+        self.assertEqual(len(sends), 1)
 
 
 ################################################################################
