@@ -63,6 +63,9 @@ class TCPReader(Reader):
     be done from another thread. One thread should call read() on a given
     instance.
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
 
     def __init__(self, interface=None, port=None, eol=None,
                  reuseaddr=None, reuseport=None, destination=None,

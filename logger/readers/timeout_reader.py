@@ -27,6 +27,10 @@ class TimeoutReader(Reader):
     so that it uses TimeoutWriters rather than TimeoutReaders. The former
     are more robust and less computationally intensive.
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
+
     ############################
 
     def __init__(self, reader, timeout, message=None, resume_message=None,

@@ -36,6 +36,10 @@ FRAGMENT_MARKER = b'\xff\xffTOOBIG\xff\xff'
 ################################################################################
 class UDPReader(Reader):
     """Read UDP packets from network."""
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
+
     ############################
     def __init__(self, interface=None, port=None, mc_group=None,
                  reuseaddr=False, reuseport=False, eol=None,

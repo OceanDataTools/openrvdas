@@ -28,6 +28,9 @@ class ModBusTCPReader(Reader):
       - partial failure tolerance
       - non-fatal connection failures
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
 
     _FUNCTION_MAP = {
         "holding_registers": "read_holding_registers",

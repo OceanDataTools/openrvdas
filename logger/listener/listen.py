@@ -59,6 +59,7 @@ from logger.writers import *
 from logger.utils import read_config, timestamp, nmea_parser, record_parser
 from logger.utils.stderr_logging import StdErrLoggingHandler, STDERR_FORMATTER
 from logger.listener.listener import Listener
+from logger.readers.reader import Reader
 
 # The top-level config keys ListenerFromLoggerConfig accepts: the Listener's
 # arguments. Any other key is refused, except the deprecated ones, which are
@@ -70,6 +71,235 @@ DEPRECATED_CONFIG_KEYS = {'check_format'}
 # how long to allow for an orderly shutdown once it isn't (#829).
 PARENT_CHECK_INTERVAL = 1
 PARENT_GONE_GRACE = 10
+
+
+################################################################################
+# Keys in a component's config whose values are themselves components, or
+# lists of them. The singular 'reader' and 'writer' are for components that
+# wrap one, such as TimeoutReader.
+COMPONENT_KEYS = ('readers', 'reader', 'transforms', 'writers', 'writer', 'mirror_to')
+
+
+############################
+def component_from_config(spec, allowed=None):
+    """Build a reader, transform or writer, or a list of them, from its config:
+
+        {'class': 'UDPReader', 'module': ..., 'kwargs': {...}, 'mirror_to': ...}
+
+    Components named under 'readers', 'reader', 'transforms', 'writers',
+    'writer' and 'mirror_to' are built too. A class is found in 'module' if
+    one is given (local/ and contrib/ modules included), otherwise among the
+    classes this file imports.
+
+    allowed - None to build anything, as the Listener does: whoever writes
+        a cruise definition can already run code on the machine. Otherwise
+        a callable allowed(key, module_name, cls) that raises ValueError to
+        refuse a component, where key is the config key the component was
+        named under ('readers', 'mirror_to' ...), or None at the top level.
+        The whole spec is checked before anything is built, so a refusal
+        leaves nothing half-built: for each component, allowed is called
+        with cls=None before its module is imported, since importing runs
+        the module's code, and again with the class once it's found. See
+        connection_test_allowed() for the rules the web UI applies.
+    """
+    if allowed is not None:
+        _check_spec(spec, allowed, None)
+    return _build_component(spec)
+
+
+############################
+def _resolve_class(spec):
+    """Return the class a component spec names, importing its module if
+    it gives one."""
+    class_name = spec.get('class')
+    if class_name is None:
+        raise ValueError('missing "class" definition in "{}"'.format(spec))
+
+    # Are they telling us where the class definition is? If so import it
+    class_module_name = spec.get('module')
+    if class_module_name is not None:
+        module = _import_module(class_module_name)
+        class_const = getattr(module, class_name, None)
+        if not class_const:
+            raise ValueError('No component class "{}" found in module "{}"'.format(
+                class_name, class_module_name))
+    else:
+        # If they haven't given us a 'module' declaration, assume class
+        # is something that's already defined.
+        class_const = globals().get(class_name)
+        if not class_const:
+            raise ValueError('No component class "{}" found: "{}"'.format(
+                class_name, spec))
+    return class_const
+
+
+############################
+def _check_spec(spec, allowed, key):
+    """Apply allowed() to every component in spec, without building any."""
+    if isinstance(spec, list):
+        for element in spec:
+            _check_spec(element, allowed, key)
+        return
+    if not isinstance(spec, dict):
+        raise ValueError('component config must be a dict or list; got: "{}"'.format(spec))
+    allowed(key, spec.get('module'), None)
+    allowed(key, spec.get('module'), _resolve_class(spec))
+    kwargs = spec.get('kwargs') or {}
+    if not isinstance(kwargs, dict):
+        raise ValueError('Received config dict of type "%s" (instead of dict)' % type(kwargs))
+    for nested_key, value in kwargs.items():
+        if nested_key in COMPONENT_KEYS and value:
+            _check_spec(value, allowed, nested_key)
+    if spec.get('mirror_to'):
+        _check_spec(spec['mirror_to'], allowed, 'mirror_to')
+
+
+############################
+def _build_component(spec):
+    """Build a component, or a list of them, from its config."""
+    if not type(spec) in [list, dict]:
+        raise ValueError('class_kwargs_from_config expected dict or list; '
+                         'got: "{}"'.format(spec))
+
+    # If we've got a list, recurse on each element
+    if type(spec) is list:
+        return [_build_component(c) for c in spec]
+
+    class_name = spec.get('class')
+    class_const = _resolve_class(spec)
+
+    # Get the keyword args for the component
+    kwarg_dict = spec.get('kwargs', {})
+    try:
+        kwargs = _component_kwargs(kwarg_dict)
+    except (ValueError, RuntimeError) as e:
+        raise ValueError('Class "%s": %s' % (class_name, e))
+
+    if not kwargs:
+        logging.debug('No kwargs found for component {}'.format(class_name))
+
+    # Support mirror_to as a top-level sibling of 'class'/'kwargs'.
+    # mirror_to inside kwargs also works and is grandfathered.
+    mirror_to_spec = spec.get('mirror_to')
+    if mirror_to_spec and 'mirror_to' not in kwargs:
+        kwargs['mirror_to'] = _build_component(mirror_to_spec)
+
+    # Instantiate!
+    logging.debug('Instantiating {}({})'.format(class_name, kwargs))
+    try:
+        component = class_const(**kwargs)
+    except (TypeError, ValueError, RuntimeError) as e:
+        raise ValueError('Class {}: {}\nClass definition: {}'.format(
+            class_name, e, pprint.pformat(spec)))
+    return component
+
+
+############################
+def _component_kwargs(config_dict):
+    """Parse kwargs from a config dict, building the components named by
+    COMPONENT_KEYS."""
+    if not config_dict:
+        return {}
+
+    if not isinstance(config_dict, dict):
+        raise ValueError('Received config dict of type "%s" (instead of dict)'
+                         % type(config_dict))
+
+    kwargs = {}
+    for key, value in config_dict.items():
+        if key in COMPONENT_KEYS:
+            if not value:
+                raise ValueError('declaration of "%s" in class has no kwargs?!?' % key)
+            kwargs[key] = _build_component(value)
+
+        # If value is a simple float/int/string/etc, just add to keywords
+        elif value is None or type(value) in [float, bool, int, str, list, dict]:
+            kwargs[key] = value
+
+        # Else what do we have?
+        else:
+            raise ValueError('unexpected key:value in configuration: '
+                             '{}: {}'.format(key, str(value)))
+    return kwargs
+
+
+############################
+def _import_module(class_module_name):
+    """Import a module named by a 'module' declaration in a logger config.
+
+    Configs may name modules that live in the OpenRVDAS tree but are
+    deliberately not installed as packages: contrib/ and local/ are both
+    excluded from [tool.setuptools.packages.find] in pyproject.toml. When
+    listen.py is run as a script, or via its 'listen' console entry point,
+    sys.path[0] is the script's own directory rather than the OpenRVDAS
+    root, so those modules can't be found. Add the root and retry once.
+
+    (Loggers started by LoggerRunner don't hit this: it runs them as
+    'python -m logger.listener.listen' with cwd set to the OpenRVDAS root,
+    which puts the root on sys.path already.)
+    """
+    try:
+        return importlib.import_module(class_module_name)
+    except ModuleNotFoundError as e:
+        # Only retry if the requested module's own top-level package is
+        # what's missing. If the module was found but one of *its* imports
+        # failed - e.g. a contrib driver whose hardware library isn't
+        # installed - the repo root won't help, and retrying would only
+        # obscure the real error.
+        if e.name != class_module_name.split('.')[0]:
+            raise
+        openrvdas_root = dirname(dirname(dirname(realpath(__file__))))
+        if openrvdas_root in sys.path:
+            raise
+        logging.debug('Module "%s" not found; adding "%s" to sys.path and '
+                      'retrying.', class_module_name, openrvdas_root)
+        sys.path.append(openrvdas_root)
+        return importlib.import_module(class_module_name)
+
+
+################################################################################
+# What the web UI's Test Connection page may build from a request (#767).
+#
+# Test Connection is the one place where text from the network becomes
+# constructed components: the web UI never writes cruise definitions, it
+# only loads files already on the server. So these rules are the whole
+# boundary between "logged in to the web UI" and "runs code on the server".
+#
+# - module: only from the OpenRVDAS tree. Importing a module runs it, so
+#   this is checked before the import.
+# - Every component is a reader whose own class declares
+#   TEST_CONNECTION_OK = True. Being a Reader isn't a safety property
+#   (TextFileReader can return any file the server can read,
+#   PolledSerialReader sends commands to instruments), and the flag isn't
+#   inherited: PolledSerialReader subclasses SerialReader, and a ship's
+#   subclass may add a command channel. Readers that connect out (TCP, MQTT,
+#   Redis, Modbus TCP, CachedDataReader...) can reach any host the request
+#   names; that's acceptable behind the web UI's login, and documented.
+# - No transforms, writers or mirror_to anywhere. A connection test only
+#   needs a device's raw records, and transforms aren't all harmless
+#   (ToSealogTransform reads a file named in its kwargs).
+CONNECTION_TEST_MODULE_PREFIXES = ('local.', 'contrib.', 'logger.')
+
+
+def connection_test_allowed(key, module_name, cls):
+    """allowed= rules for component_from_config() when the config comes
+    from the web UI's Test Connection page. Raises ValueError to refuse."""
+    if key not in (None, 'readers', 'reader'):
+        raise ValueError(f'"{key}" isn\'t allowed in a connection test, '
+                         f'which only builds readers')
+    if module_name is not None and not module_name.startswith(
+            CONNECTION_TEST_MODULE_PREFIXES):
+        raise ValueError(f'Module "{module_name}" isn\'t allowed in a connection '
+                         f'test: only modules under '
+                         f'{", ".join(p.rstrip(".") for p in CONNECTION_TEST_MODULE_PREFIXES)}')
+    if cls is None:
+        return
+    if not (inspect.isclass(cls) and issubclass(cls, Reader)):
+        raise ValueError(f'"{getattr(cls, "__name__", cls)}" isn\'t a reader')
+    if cls.__dict__.get('TEST_CONNECTION_OK') is not True:
+        raise ValueError(f'{cls.__name__} doesn\'t allow connection tests. A reader '
+                         f'that only receives data can declare '
+                         f'TEST_CONNECTION_OK = True in its own class')
 
 
 ################################################################################
@@ -124,127 +354,19 @@ class ListenerFromLoggerConfig(Listener):
 
     ############################
     def _kwargs_from_config(self, config_dict):
-        """Parse kwargs from a config dict, making exceptions for keywords
-        'readers', 'transforms', and 'writers' (and their singular/mirror
-        variants) as internal class references."""
-        if not config_dict:
-            return {}
-
-        if not isinstance(config_dict, dict):
-            raise ValueError('Received config dict of type "%s" (instead of dict)'
-                             % type(config_dict))
-
-        kwargs = {}
-        for key, value in config_dict.items():
-            # Declaration of readers, transforms and writers. Note that the
-            # singular "reader" is a special case for TimeoutReader that
-            # takes a single reader.
-            if key in ['readers', 'reader', 'transforms', 'writers', 'writer',
-                       'mirror_to']:
-                if not value:
-                    raise ValueError('declaration of "%s" in class has no kwargs?!?' % key)
-                kwargs[key] = self._class_kwargs_from_config(value)
-
-            # If value is a simple float/int/string/etc, just add to keywords
-            elif value is None or type(value) in [float, bool, int, str, list, dict]:
-                kwargs[key] = value
-
-            # Else what do we have?
-            else:
-                raise ValueError('unexpected key:value in configuration: '
-                                 '{}: {}'.format(key, str(value)))
-        return kwargs
+        """Parse kwargs from a config dict, building the components named by
+        'readers', 'transforms', 'writers' and their kin."""
+        return _component_kwargs(config_dict)
 
     ############################
     @staticmethod
     def _import_module(class_module_name):
-        """Import a module named by a 'module' declaration in a logger config.
-
-        Configs may name modules that live in the OpenRVDAS tree but are
-        deliberately not installed as packages: contrib/ and local/ are both
-        excluded from [tool.setuptools.packages.find] in pyproject.toml. When
-        listen.py is run as a script, or via its 'listen' console entry point,
-        sys.path[0] is the script's own directory rather than the OpenRVDAS
-        root, so those modules can't be found. Add the root and retry once.
-
-        (Loggers started by LoggerRunner don't hit this: it runs them as
-        'python -m logger.listener.listen' with cwd set to the OpenRVDAS root,
-        which puts the root on sys.path already.)
-        """
-        try:
-            return importlib.import_module(class_module_name)
-        except ModuleNotFoundError as e:
-            # Only retry if the requested module's own top-level package is
-            # what's missing. If the module was found but one of *its* imports
-            # failed - e.g. a contrib driver whose hardware library isn't
-            # installed - the repo root won't help, and retrying would only
-            # obscure the real error.
-            if e.name != class_module_name.split('.')[0]:
-                raise
-            openrvdas_root = dirname(dirname(dirname(realpath(__file__))))
-            if openrvdas_root in sys.path:
-                raise
-            logging.debug('Module "%s" not found; adding "%s" to sys.path and '
-                          'retrying.', class_module_name, openrvdas_root)
-            sys.path.append(openrvdas_root)
-            return importlib.import_module(class_module_name)
+        return _import_module(class_module_name)
 
     ############################
     def _class_kwargs_from_config(self, class_json):
-        """Parse a class's kwargs from a JSON string."""
-        if not type(class_json) in [list, dict]:
-            raise ValueError('class_kwargs_from_config expected dict or list; '
-                             'got: "{}"'.format(class_json))
-
-        # If we've got a list, recurse on each element
-        if type(class_json) is list:
-            return [self._class_kwargs_from_config(c) for c in class_json]
-
-        # Get name and constructor for component we're going to instantiate
-        class_name = class_json.get('class')
-        if class_name is None:
-            raise ValueError('missing "class" definition in "{}"'.format(class_json))
-
-        # Are they telling us where the class definition is? If so import it
-        class_module_name = class_json.get('module')
-        if class_module_name is not None:
-            module = self._import_module(class_module_name)
-            class_const = getattr(module, class_name, None)
-            if not class_const:
-                raise ValueError('No component class "{}" found in module "{}"'.format(
-                    class_name, class_module_name))
-        else:
-            # If they haven't given us a 'module' declaration, assume class
-            # is something that's already defined.
-            class_const = globals().get(class_name)
-            if not class_const:
-                raise ValueError('No component class "{}" found: "{}"'.format(
-                    class_name, class_json))
-
-        # Get the keyword args for the component
-        kwarg_dict = class_json.get('kwargs', {})
-        try:
-            kwargs = self._kwargs_from_config(kwarg_dict)
-        except (ValueError, RuntimeError) as e:
-            raise ValueError('Class "%s": %s' % (class_name, e))
-
-        if not kwargs:
-            logging.debug('No kwargs found for component {}'.format(class_name))
-
-        # Support mirror_to as a top-level sibling of 'class'/'kwargs'.
-        # mirror_to inside kwargs also works and is grandfathered.
-        mirror_to_spec = class_json.get('mirror_to')
-        if mirror_to_spec and 'mirror_to' not in kwargs:
-            kwargs['mirror_to'] = self._class_kwargs_from_config(mirror_to_spec)
-
-        # Instantiate!
-        logging.debug('Instantiating {}({})'.format(class_name, kwargs))
-        try:
-            component = class_const(**kwargs)
-        except (TypeError, ValueError, RuntimeError) as e:
-            raise ValueError('Class {}: {}\nClass definition: {}'.format(
-                class_name, e, pprint.pformat(class_json)))
-        return component
+        """Build a component, or a list of them, from its config."""
+        return component_from_config(class_json)
 
 
 ################################################################################

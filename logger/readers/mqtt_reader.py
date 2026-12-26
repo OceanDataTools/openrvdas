@@ -35,6 +35,10 @@ class MQTTReader(Reader):
 
     Requires the optional package paho-mqtt: pip install -e '.[mqtt]'
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
+
     # Why this class can't be used here, or None if it can (#803)
     MISSING_PACKAGE = None if PAHO_ENABLED else missing_package_message(
         'MQTTReader', 'paho-mqtt', 'mqtt')
