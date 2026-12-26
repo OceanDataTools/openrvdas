@@ -27,6 +27,9 @@ class WebsocketReader(Reader):
     """Connect to a websocket served by a WebsocketWriter, and service read()
     requests from it.
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
 
     def __init__(self, uri, check_cert=False, **kwargs):
         """

@@ -45,6 +45,10 @@ class ComposedReader(Reader):
     It's important to have the run_reader threads time out, or any process
     using a ComposedReader will never naturally terminate.
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
+
     ############################
 
     def __init__(self, readers, transforms=[], **kwargs):

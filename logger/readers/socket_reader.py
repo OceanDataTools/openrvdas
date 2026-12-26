@@ -19,6 +19,9 @@ class SocketReader(Reader):
 
     Reads records from a Unix domain socket.
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
 
     def __init__(self, channel: str, timeout: Optional[float] = None,
                  buffer_size: int = 4096, keep_binary: bool = False, **kwargs):

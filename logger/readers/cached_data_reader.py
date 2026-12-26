@@ -25,6 +25,9 @@ class CachedDataReader(Reader):
     """Subscribe to and read field values from a CachedDataServer via
     websocket connection.
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
 
     def __init__(self, subscription, data_server=DEFAULT_SERVER_WEBSOCKET,
                  bundle_seconds=0, return_das_record=False, data_id=None,

@@ -7,16 +7,20 @@ import importlib
 import logging
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 import warnings
 from unittest import mock
 
 from logger.listener.listen import (
-    ListenerFromLoggerConfig, build_arg_parser, parse_addr_list, build_listener)
+    ListenerFromLoggerConfig, build_arg_parser, parse_addr_list, build_listener,
+    component_from_config, connection_test_allowed)
+from logger.readers.reader import Reader
 from logger.utils.stderr_logging import StdErrLoggingHandler
 
 
@@ -412,6 +416,154 @@ time.sleep(600)
             listen.main(['listen.py', '--config_file', self.config_file,
                          '--parent_pid', str(os.getppid())])
             watch.assert_called_once_with(os.getppid())
+
+
+################################################################################
+def _free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(('', 0))
+        return s.getsockname()[1]
+
+
+class TestComponentFromConfig(unittest.TestCase):
+    """component_from_config(), the builder the Listener and the web UI's
+    Test Connection page share (#767)."""
+
+    def setUp(self):
+        warnings.simplefilter('ignore', ResourceWarning)
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+        self.src = os.path.join(self.tmpdir.name, 'src.txt')
+        with open(self.src, 'w') as f:
+            f.write('one\n')
+
+    def test_builds_a_component_and_a_list(self):
+        spec = {'class': 'TextFileReader', 'kwargs': {'file_spec': self.src}}
+        self.assertEqual(type(component_from_config(spec)).__name__, 'TextFileReader')
+        self.assertEqual([type(c).__name__ for c in component_from_config([spec, spec])],
+                         ['TextFileReader', 'TextFileReader'])
+
+    def test_builds_nested_components(self):
+        reader = component_from_config({
+            'class': 'ComposedReader',
+            'kwargs': {'readers': [{'class': 'TextFileReader',
+                                    'kwargs': {'file_spec': self.src}}],
+                       'transforms': [{'class': 'PrefixTransform',
+                                       'kwargs': {'prefix': 'p'}}]}})
+        self.assertEqual(reader.read(), 'p one')
+
+    def test_module_qualified(self):
+        reader = component_from_config({'class': 'TextFileReader',
+                                        'module': 'logger.readers.text_file_reader',
+                                        'kwargs': {'file_spec': self.src}})
+        self.assertEqual(reader.read(), 'one')
+
+    def test_no_restriction_without_allowed(self):
+        """As the Listener builds: anything, writers included."""
+        writer = component_from_config({'class': 'TextFileWriter', 'kwargs': {
+            'filename': os.path.join(self.tmpdir.name, 'out.txt')}})
+        self.assertEqual(type(writer).__name__, 'TextFileWriter')
+
+
+class TestConnectionTestAllowed(unittest.TestCase):
+    """What the web UI's Test Connection page may build from a request
+    (#767): readers whose own class declares TEST_CONNECTION_OK, modules
+    only from the OpenRVDAS tree, and no transforms, writers or mirror_to."""
+
+    def build(self, spec):
+        return component_from_config(spec, allowed=connection_test_allowed)
+
+    def udp(self, **extra):
+        return {'class': 'UDPReader', 'kwargs': {'port': _free_port()}, **extra}
+
+    def refused(self, spec, message):
+        """Assert spec is refused with message, and that no reader at all is
+        constructed in the process."""
+        with mock.patch.object(Reader, '__init__',
+                               side_effect=AssertionError('a reader was built')):
+            with self.assertRaisesRegex(ValueError, message):
+                self.build(spec)
+
+    def test_device_readers_allowed(self):
+        for spec in (self.udp(),
+                     {'class': 'UDPReader', 'module': 'logger.readers.udp_reader',
+                      'kwargs': {'port': _free_port()}},
+                     {'class': 'ComposedReader', 'kwargs': {'readers': [self.udp()]}},
+                     {'class': 'TimeoutReader', 'kwargs': {'reader': self.udp(),
+                                                           'timeout': 5}}):
+            with self.subTest(spec=spec['class']):
+                self.assertIsInstance(self.build(spec), Reader)
+
+    def test_readers_that_reach_files_or_send_commands_refused(self):
+        """Being a Reader isn't enough: TextFileReader and LogfileReader can
+        return any file the server can read; PolledSerialReader sends
+        commands, and doesn't get SerialReader's flag by inheritance."""
+        for name, module in (('TextFileReader', None), ('LogfileReader', None),
+                             ('DatabaseReader', None), ('PolledSerialReader', None),
+                             ('SealogReader', None),
+                             ('HTTPReader', 'logger.readers.http_reader')):
+            with self.subTest(reader=name):
+                spec = {'class': name, 'kwargs': {}}
+                if module:
+                    spec['module'] = module
+                self.refused(spec, f"{name} doesn't allow connection tests")
+
+    def test_only_readers(self):
+        for name in ('TextFileWriter', 'PrefixTransform'):
+            with self.subTest(component=name):
+                self.refused({'class': name}, f'"{name}" isn\'t a reader')
+
+    def test_no_transforms_writers_or_mirror_to_at_any_depth(self):
+        writer = {'class': 'TextFileWriter'}
+        for label, spec in (
+                ('transforms', {'class': 'ComposedReader', 'kwargs': {
+                    'readers': [self.udp()], 'transforms': [{'class': 'PrefixTransform'}]}}),
+                ('mirror_to beside class', self.udp(mirror_to=writer)),
+                ('mirror_to in kwargs', {'class': 'UDPReader', 'kwargs': {
+                    'port': _free_port(), 'mirror_to': writer}}),
+                ('mirror_to two readers deep', {'class': 'TimeoutReader', 'kwargs': {
+                    'timeout': 5, 'reader': {'class': 'ComposedReader', 'kwargs': {
+                        'readers': [self.udp(mirror_to=writer)]}}}})):
+            with self.subTest(case=label):
+                self.refused(spec, "isn't allowed in a connection test")
+
+    def test_nothing_built_before_a_refusal(self):
+        """The whole spec is checked first: an allowed sibling isn't built
+        (and its port opened) when another component is refused."""
+        self.refused({'class': 'ComposedReader', 'kwargs': {'readers': [
+            self.udp(), {'class': 'TextFileReader'}]}},
+            "TextFileReader doesn't allow connection tests")
+
+    def test_modules_outside_the_tree_never_imported(self):
+        """Importing a module runs it, so the module is checked first.
+        'loggerx' must not pass as 'logger'."""
+        for module in ('subprocess', 'os', 'loggerx.readers', 'test.logger'):
+            with self.subTest(module=module):
+                with mock.patch('logger.listener.listen._import_module') as imp:
+                    self.refused({'class': 'Popen', 'module': module},
+                                 f'Module "{module}" isn\'t allowed')
+                imp.assert_not_called()
+
+    def test_a_ships_own_reader_opts_in_by_declaring_the_flag(self):
+        """A local/ or contrib/ reader can be tested once its own class
+        declares the flag; a subclass of it can't until it does too."""
+        class ShipReader(Reader):
+            TEST_CONNECTION_OK = True
+
+            def read(self):
+                return 'x'
+
+        class ShipCommandReader(ShipReader):
+            pass
+
+        fake = types.ModuleType('contrib.zz_test_767')
+        fake.ShipReader, fake.ShipCommandReader = ShipReader, ShipCommandReader
+        with mock.patch.dict(sys.modules, {'contrib.zz_test_767': fake}):
+            self.assertIsInstance(
+                self.build({'class': 'ShipReader', 'module': 'contrib.zz_test_767'}),
+                ShipReader)
+            self.refused({'class': 'ShipCommandReader', 'module': 'contrib.zz_test_767'},
+                         "ShipCommandReader doesn't allow connection tests")
 
 
 ################################################################################

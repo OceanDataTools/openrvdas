@@ -23,6 +23,10 @@ class RedisReader(Reader):
 
     Requires the optional package redis: pip install -e '.[redis]'
     """
+    # The web UI's Test Connection page may build this reader from a
+    # request: see connection_test_allowed() in logger/listener/listen.py
+    TEST_CONNECTION_OK = True
+
     # Why this class can't be used here, or None if it can (#803)
     MISSING_PACKAGE = None if REDIS_ENABLED else missing_package_message(
         'RedisReader', 'redis', 'redis')
