@@ -29,14 +29,30 @@ STATICFILES_DIRS = [
 # What URL to use to serve static files
 STATIC_URL = 'static/'
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/2.0/howto/deployment/checklist/
+# See https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'z40)h+9#4w(yj22z+(e@in@y7xoz6dgs&!nuc+atqmzpb%-0-!'
+# Each install has its own secret key, which Django signs things with. The
+# installer writes it to django_gui/secret_key the first time it runs and
+# keeps it after that (changing it logs everyone out). Never put one in this
+# file: until v2.8.0 a fixed key was committed here, so every install shared
+# it. Without the file, as in a checkout the installer hasn't set up, use a
+# random key for this process: secure, but logins don't survive a restart.
+_SECRET_KEY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'secret_key')
+try:
+    with open(_SECRET_KEY_FILE) as _secret_key_file:
+        SECRET_KEY = _secret_key_file.read().strip()
+except FileNotFoundError:
+    SECRET_KEY = ''
+if not SECRET_KEY:
+    import secrets  # noqa: E402
+    SECRET_KEY = secrets.token_urlsafe(50)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Debug pages show tracebacks and settings to anyone who triggers an error,
+# so DEBUG is off. To turn it on for development, e.g. so that
+# 'manage.py runserver' serves static files, put DEBUG = True in
+# django_gui/settings_local.py. (Under nginx, static files are served by
+# nginx either way.)
+DEBUG = False
 
 import socket  # noqa: E402
 
