@@ -21,41 +21,52 @@ permissions:
   contents: read
 
 jobs:
-  # Parse every script under both bash versions we support. The MacOS runner
-  # is the point of this job: it ships bash 3.2, which rejects constructs that
-  # bash 5 accepts - a heredoc containing ';;' inside a command substitution,
-  # for one. Such a construct authored on Linux passes review and then breaks
-  # every MacOS install. See OPERATIONS.md, "install_openrvdas.sh - platform
-  # constraints".
+  # Parse every script under both bash versions we support. The 3.2 entry is
+  # the point of this job: MacOS ships bash 3.2 as /bin/bash, and it rejects
+  # constructs that bash 5 accepts - a heredoc containing ';;' inside a
+  # command substitution, for one. Such a construct authored on Linux passes
+  # review and then breaks every MacOS install. See OPERATIONS.md,
+  # "install_openrvdas.sh - platform constraints".
+  #
+  # bash 3.2 comes from Docker's official bash image, pinned to 3.2.57, the
+  # release MacOS ships, rather than from a MacOS runner: GitHub's MacOS
+  # runners were often unavailable, and a job that never got one was
+  # cancelled after 15 minutes and reported as a failed run. The image
+  # rejects the construct above with the same error MacOS's bash gives.
   syntax:
-    name: bash -n (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: bash -n (bash ${{ matrix.bash }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - bash: '5'
+            image: ''
+          - bash: '3.2, as MacOS ships'
+            image: 'bash:3.2.57'
 
     steps:
       - uses: actions/checkout@v6
 
-      # /bin/bash explicitly, not whatever 'bash' resolves to on PATH: the
-      # MacOS runners also carry a newer Homebrew bash, and checking that one
-      # would defeat the purpose of this job.
-      - name: Report bash version
-        run: /bin/bash --version | head -1
+      # The image has no git, so list the scripts here and pass the list in.
+      - name: List the shell scripts
+        run: git ls-files '*.sh' | grep -v '^local/' | grep -v '^utils/deprecated/' > scripts.txt
 
       - name: Syntax-check every shell script
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
-          status=0
-          while IFS= read -r f; do
-            if /bin/bash -n "$f"; then
-              echo "ok   $f"
-            else
-              echo "FAIL $f"
-              status=1
-            fi
-          done < <(git ls-files '*.sh' | grep -v '^local/' | grep -v '^utils/deprecated/')
-          exit $status
+          check='bash --version | head -1
+                 status=0
+                 while IFS= read -r f; do
+                   if bash -n "$f"; then echo "ok   $f"; else echo "FAIL $f"; status=1; fi
+                 done
+                 exit $status'
+          if [ -n "$IMAGE" ]; then
+            docker run --rm -i -v "$PWD:/repo" -w /repo "$IMAGE" bash -c "$check" < scripts.txt
+          else
+            bash -c "$check" < scripts.txt
+          fi
 
   duplicate-functions:
     name: No duplicate function definitions
