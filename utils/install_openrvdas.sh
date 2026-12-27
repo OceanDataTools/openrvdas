@@ -1743,6 +1743,17 @@ function setup_django {
     cd ${INSTALL_ROOT}/openrvdas
     source ${INSTALL_ROOT}/openrvdas/venv/bin/activate
 
+    # Django's secret key: one per install, created once and kept, since
+    # changing it logs everyone out. settings.py reads it. Until v2.8.0 every
+    # install used the key committed in settings.py.dist.
+    DJANGO_SECRET_KEY_FILE=${INSTALL_ROOT}/openrvdas/django_gui/secret_key
+    if [ ! -s "$DJANGO_SECRET_KEY_FILE" ]; then
+        echo "Creating a secret key for Django in $DJANGO_SECRET_KEY_FILE"
+        (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(50))" \
+            > "$DJANGO_SECRET_KEY_FILE")
+    fi
+    chmod 640 "$DJANGO_SECRET_KEY_FILE"
+
     # Generate django_gui/settings.py from its template. Site-specific
     # settings, e.g. more ALLOWED_HOSTS, go in django_gui/settings_local.py,
     # which it reads (#816).

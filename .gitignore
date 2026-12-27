@@ -29,6 +29,7 @@ database/settings.py
 database/settings.py-e
 database/settings_local.py
 django_gui/settings_local.py
+django_gui/secret_key
 nginx_local/
 logger/settings.py
 display/js/widgets/settings.js
