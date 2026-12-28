@@ -43,7 +43,7 @@ writers:
   - class: LoggerManagerWriter
     module: logger.writers.logger_manager_writer
     kwargs:
-      database: django
+      database: django    # or fastapi, for the React UI's backend
       allowed_prefixes:
         - 'set_active_mode '
         - 'sleep '
@@ -64,8 +64,10 @@ class LoggerManagerWriter(Writer):
         """Write received text records as commands to the LoggerManager.
         ```
         database
-                String indicating which database the LoggerManager is using: django,
-                sqlite, memory. Either this or 'api', but not both, must be specified.
+                String indicating which database the LoggerManager is using:
+                fastapi (the React UI's backend, as for 'logger_manager
+                --database fastapi'), django (the Django GUI's), sqlite or
+                memory. Either this or 'api', but not both, must be specified.
 
         api
                 An instance of server_api.ServerAPI to use to communicate with the
@@ -93,7 +95,10 @@ class LoggerManagerWriter(Writer):
 
         # If database specified, create appropriate api instance
         if database:
-            if database == 'django':
+            if database == 'fastapi':
+                from server.fastapi_server_api import FastAPIServerAPI
+                api = FastAPIServerAPI()
+            elif database == 'django':
                 from django_gui.django_server_api import DjangoServerAPI
                 api = DjangoServerAPI()
             elif database == 'memory':
@@ -103,7 +108,8 @@ class LoggerManagerWriter(Writer):
                 from server.sqlite_server_api import SQLiteServerAPI
                 api = SQLiteServerAPI()
             else:
-                raise ValueError('Parameter "database" must be one of [django, memory, sqlite], '
+                raise ValueError('Parameter "database" must be one of '
+                                 '[fastapi, django, memory, sqlite], '
                                  f'found "{database}"')
 
         # If not database, we'd better have an api specified
