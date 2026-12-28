@@ -649,6 +649,11 @@ class ConfigValidator:
                         if not problems else None)
         except Exception as e:  # noqa: BLE001 - whatever it raises is the finding
             problems, expanded = [str(e)], None
+        # Unknown config keys are reported below, config by config and with
+        # their paths, so don't count them as a failure to expand too (#851)
+        if isinstance(expanded, dict) and problems:
+            key_problems = set(read_config.check_config_keys(expanded))
+            problems = [p for p in problems if p not in key_problems]
         if problems or not isinstance(expanded, dict):
             if any(e.severity == 'error' for e in self.errors):
                 if self.verbose:

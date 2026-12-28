@@ -2085,6 +2085,69 @@ class TestOneLoggerPerConfig(unittest.TestCase):
             read_config.expand_cruise_definition(self.definition)
 
 
+class TestConfigKeys(unittest.TestCase):
+    """A config's top-level keys must be ones the Listener accepts (#851),
+    so a typo is refused when the definition is loaded, not when its logger
+    starts."""
+
+    def definition(self, **on_config):
+        return {
+            'loggers': {'gyr1': {'configs': ['gyr1-off', 'gyr1-on']}},
+            'configs': {'gyr1-off': {},
+                        'gyr1-on': {'readers': {'class': 'UDPReader'},
+                                    'writers': {'class': 'TextFileWriter'},
+                                    **on_config}},
+            'modes': {'off': {'gyr1': 'gyr1-off'}, 'on': {'gyr1': 'gyr1-on'}},
+            'default_mode': 'off',
+        }
+
+    def test_valid_keys_pass(self):
+        definition = self.definition(name='gyr1-on', interval=0.5)
+        self.assertEqual(read_config.check_config_keys(definition), [])
+
+    def test_typo_refused_naming_config_and_logger(self):
+        """The case in #851: 'writer' for 'writers'."""
+        definition = self.definition(writer={'class': 'TextFileWriter'})
+        del definition['configs']['gyr1-on']['writers']
+        problems = read_config.check_config_keys(definition)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("Config 'gyr1-on' (logger 'gyr1'): unknown key 'writer'", problems[0])
+        self.assertIn('valid keys are host_id, interval, name, readers', problems[0])
+
+    def test_expand_cruise_definition_collects_or_raises(self):
+        definition = self.definition(transfroms=[])
+        errors = []
+        read_config.expand_cruise_definition(copy.deepcopy(definition), errors=errors)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("unknown key 'transfroms'", errors[0])
+        with self.assertRaisesRegex(ValueError, "unknown key 'transfroms'"):
+            read_config.expand_cruise_definition(definition)
+
+    def test_deprecated_key_warns_but_loads(self):
+        definition = self.definition(check_format=True)
+        with self.assertLogs(level='WARNING') as logs:
+            self.assertEqual(read_config.check_config_keys(definition), [])
+        self.assertIn("'check_format' is deprecated", logs.output[0])
+
+    def test_same_keys_as_the_listener(self):
+        """One rule: what the load refuses is what the Listener refuses."""
+        from logger.listener import listen
+        from logger.listener.listener import CONFIG_KEYS
+        self.assertEqual(listen.CONFIG_KEYS, CONFIG_KEYS)
+
+    def test_real_definitions_pass(self):
+        for path in ('test/NBP1406/NBP1406_cruise.yaml',
+                     'test/NBP1406/NBP1406_cruise_full.yaml',
+                     'test/NBP1406/NBP1406_cruise_config_templates.yaml',
+                     'test/NBP1406/NBP1406_activity_demo.yaml',
+                     'test/troubleshooting/troubleshooting_cruise.yaml'):
+            with self.subTest(path=path):
+                definition = read_config.read_config(path)
+                if 'configs' not in definition or 'loggers' in definition:
+                    definition = read_config.expand_cruise_definition(definition)
+                self.assertEqual(read_config.check_config_keys(definition), [])
+
+
 if __name__ == "__main__":
     import argparse
 

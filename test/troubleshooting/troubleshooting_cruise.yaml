@@ -33,19 +33,12 @@
 #                 lets both run, and both get every broadcast record; with
 #                 unicast, one of them may get nothing.
 #
-#   typo_key      'writer:' where 'writers:' was meant. The cruise loads -
-#                 the web backend doesn't check config keys (#851) - but
-#                 the logger refuses to start ('unknown key "writer"; valid
-#                 keys are ...'), and after max_tries restarts is marked
-#                 failed. validate_config catches this one before you load:
-#
-#                   validate_config test/troubleshooting/troubleshooting_cruise.yaml
-#
 # A logger that goes quiet - running, but no data - is shown by udp_gyr1
 # in test/NBP1406/NBP1406_activity_demo.yaml, with a deadman alert.
 #
 # For definitions that fail to load at all, see the fails_to_load_*.yaml
-# files beside this one.
+# files beside this one; a mistyped key such as 'writer:' for 'writers:'
+# is one of those (fails_to_load_typo_key.yaml).
 #
 # test/troubleshooting/test_troubleshooting.py checks that each of these
 # still fails the way this comment says.
@@ -70,8 +63,6 @@ loggers:
     configs: [port_clash_a-off, port_clash_a-on]
   port_clash_b:
     configs: [port_clash_b-off, port_clash_b-on]
-  typo_key:
-    configs: [typo_key-off, typo_key-on]
 
 ###########################################################
 default_mode: 'off'
@@ -82,13 +73,11 @@ modes:
     unparseable: unparseable-off
     port_clash_a: port_clash_a-off
     port_clash_b: port_clash_b-off
-    typo_key: typo_key-off
   broken:
     missing_port: missing_port-on
     unparseable: unparseable-on
     port_clash_a: port_clash_a-on
     port_clash_b: port_clash_b-on
-    typo_key: typo_key-on
 
 ###########################################################
 configs:
@@ -140,17 +129,6 @@ configs:
       kwargs:
         port: 6290      # THE MISTAKE: port_clash_a reads it too
     writers:
-      class: CachedDataWriter
-      kwargs:
-        data_server: <<data_server>>
-
-  typo_key-off: {}
-  typo_key-on:
-    readers:
-      class: UDPReader
-      kwargs:
-        port: 6291
-    writer:             # THE MISTAKE: should be 'writers'
       class: CachedDataWriter
       kwargs:
         data_server: <<data_server>>

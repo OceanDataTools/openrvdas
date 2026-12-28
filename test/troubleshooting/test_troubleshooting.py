@@ -59,11 +59,9 @@ class TestTroubleshootingCruise(unittest.TestCase):
         for logger, config in self.cruise['modes']['broken'].items():
             self.assertEqual(config, f'{logger}-on')
 
-    def test_validate_config_reports_only_the_typo(self):
-        errors = errors_from_validate_config(CRUISE)
-        self.assertEqual(len(errors), 1, [str(e) for e in errors])
-        self.assertEqual(errors[0].path, 'configs.typo_key-on')
-        self.assertIn("unknown key 'writer'", errors[0].message)
+    def test_validate_config_finds_nothing_wrong(self):
+        """The loggers fail when they run; the definition itself is valid."""
+        self.assertEqual(errors_from_validate_config(CRUISE), [])
 
     def test_missing_port(self):
         spec = self.configs['missing_port-on']['readers']
@@ -122,13 +120,6 @@ class TestTroubleshootingCruise(unittest.TestCase):
             for s in sockets:
                 s.close()
 
-    def test_typo_key(self):
-        config = self.configs['typo_key-on']
-        self.assertIn('writer', config)
-        self.assertNotIn('writers', config)
-        with self.assertRaisesRegex(ValueError, 'unknown key "writer"'):
-            ListenerFromLoggerConfig(config)
-
 
 class TestDefinitionsThatFailToLoad(unittest.TestCase):
     """The fails_to_load_*.yaml definitions are refused when loaded."""
@@ -152,6 +143,21 @@ class TestDefinitionsThatFailToLoad(unittest.TestCase):
             os.path.join(HERE, 'fails_to_load_unknown_config.yaml'))
         self.assertTrue(any(message in e.message for e in errors),
                         [str(e) for e in errors])
+
+    def test_typo_key(self):
+        """Refused at load since #851, naming the config and its logger; and
+        the Listener would refuse the config too, had it got that far."""
+        message = "Config 'gyr1-on' \\(logger 'gyr1'\\): unknown key 'writer'"
+        with self.assertRaisesRegex(ValueError, message):
+            load('fails_to_load_typo_key.yaml')
+        errors = errors_from_validate_config(
+            os.path.join(HERE, 'fails_to_load_typo_key.yaml'))
+        self.assertTrue(any("unknown key 'writer'" in e.message for e in errors),
+                        [str(e) for e in errors])
+        definition = read_config(os.path.join(HERE, 'fails_to_load_typo_key.yaml'))
+        config = definition['configs']['gyr1-on']
+        with self.assertRaisesRegex(ValueError, 'unknown key "writer"'):
+            ListenerFromLoggerConfig(config)
 
     def test_bad_date_is_the_only_mistake(self):
         """The web backend refuses 'start: soon' (checked in its own tests,

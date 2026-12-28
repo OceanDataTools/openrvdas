@@ -1,0 +1,43 @@
+###########################################################
+# A cruise definition that FAILS TO LOAD, on purpose: a config has
+# 'writer:' where 'writers:' was meant.
+#
+# The Listener only accepts its own arguments as a config's top-level
+# keys, so this logger could never start. Loading is refused up front
+# (#851), naming the config and its logger:
+#
+#   Config 'gyr1-on' (logger 'gyr1'): unknown key 'writer'; valid keys
+#   are host_id, interval, name, readers, stderr_writers, transforms,
+#   writers
+#
+# validate_config reports the same. Before #851 the definition loaded,
+# and the mistake only showed when the logger failed to start.
+#
+# test/troubleshooting/test_troubleshooting.py checks that it still fails
+# this way.
+###########################################################
+
+cruise:
+  id: fails_to_load_typo_key
+
+loggers:
+  gyr1:
+    configs: [gyr1-off, gyr1-on]
+
+default_mode: 'off'
+
+modes:
+  'off':
+    gyr1: gyr1-off
+  'on':
+    gyr1: gyr1-on
+
+configs:
+  gyr1-off: {}
+  gyr1-on:
+    readers:
+      class: UDPReader
+      kwargs:
+        port: 6294
+    writer:             # THE MISTAKE: should be 'writers'
+      class: TextFileWriter
