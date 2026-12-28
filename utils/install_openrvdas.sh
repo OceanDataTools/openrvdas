@@ -2052,6 +2052,7 @@ ${DJANGO_GUI_COMMENT}autostart=$AUTOSTART
 ${DJANGO_GUI_COMMENT}autorestart=true
 ${DJANGO_GUI_COMMENT}startretries=3
 ${DJANGO_GUI_COMMENT}killasgroup=true
+${DJANGO_GUI_COMMENT}stopasgroup=true
 ${DJANGO_GUI_COMMENT}stderr_logfile=/var/log/openrvdas/nginx.stderr
 ${DJANGO_GUI_COMMENT}stderr_logfile_maxbytes=${STDERR_LOGFILE_MAXBYTES}
 ${DJANGO_GUI_COMMENT}stderr_logfile_maxbackups=${STDERR_LOGFILE_MAXBACKUPS}
@@ -2088,6 +2089,7 @@ ${REACT_GUI_COMMENT}autostart=$AUTOSTART
 ${REACT_GUI_COMMENT}autorestart=true
 ${REACT_GUI_COMMENT}startretries=3
 ${REACT_GUI_COMMENT}killasgroup=true
+${REACT_GUI_COMMENT}stopasgroup=true
 ${REACT_GUI_COMMENT}stderr_logfile=/var/log/openrvdas/nginx.stderr
 ${REACT_GUI_COMMENT}stderr_logfile_maxbytes=${STDERR_LOGFILE_MAXBYTES}
 ${REACT_GUI_COMMENT}stderr_logfile_maxbackups=${STDERR_LOGFILE_MAXBACKUPS}
@@ -2101,6 +2103,7 @@ ${REACT_GUI_COMMENT}autostart=$AUTOSTART
 ${REACT_GUI_COMMENT}autorestart=true
 ${REACT_GUI_COMMENT}startretries=3
 ${REACT_GUI_COMMENT}killasgroup=true
+${REACT_GUI_COMMENT}stopasgroup=true
 ${REACT_GUI_COMMENT}stderr_logfile=/var/log/openrvdas/uvicorn.stderr
 ${REACT_GUI_COMMENT}stderr_logfile_maxbytes=${STDERR_LOGFILE_MAXBYTES}
 ${REACT_GUI_COMMENT}stderr_logfile_maxbackups=${STDERR_LOGFILE_MAXBACKUPS}
@@ -2896,11 +2899,42 @@ if [ $INSTALL_UFW == 'yes' ]; then
 fi
 
 
+# supervisorctl for this platform's supervisord. On Linux through sudo: the
+# installing user may not have the socket's group in this login yet.
+function run_supervisorctl {
+    if [ $OS_TYPE == 'MacOS' ]; then
+        "${HOMEBREW_PREFIX}/bin/supervisorctl" -c "${HOMEBREW_PREFIX}/etc/supervisord.conf" "$@"
+    else
+        sudo supervisorctl "$@"
+    fi
+}
+
+# The programs supervisord is running, one name per line (group:name for
+# programs in a group). Empty when supervisord isn't running.
+function supervisord_running_programs {
+    run_supervisorctl status 2>/dev/null | awk '$2 == "RUNNING" {print $1}' || true
+}
+
 echo
 echo "#########################################################################"
 echo "Restarting services: supervisor"
+
+# Programs running now are started again after the restart, whatever the
+# answer to "start on boot": a rerun shouldn't leave a running system
+# stopped. That answer only sets what starts when supervisord does.
+RUNNING_BEFORE_INSTALL=$(supervisord_running_programs)
+
 # If we're on MacOS
 if [ $OS_TYPE == 'MacOS' ]; then
+    # Stop the programs first. 'brew services restart' has launchd stop
+    # supervisord, which can end before supervisord has finished stopping
+    # its programs (it waits up to stopwaitsecs for each). Each program
+    # runs in its own process group, so they outlive it, and the new
+    # supervisord then starts a second copy beside them (#847). 'stop all'
+    # returns once each program has stopped. It fails when supervisord
+    # isn't running yet, as on a first install; the restart then starts it.
+    echo "Stopping the programs supervisord runs"
+    run_supervisorctl stop all || true
     brew services restart supervisor
 
 # Linux
@@ -2926,6 +2960,22 @@ elif [ $OS_TYPE == 'CentOS' ] || [ $OS_TYPE == 'Ubuntu' ]; then
         sudo systemctl stop uwsgi 2> /dev/null || echo "uwsgi not running"
         sudo systemctl disable uwsgi 2> /dev/null || echo "uwsgi disabled"
     fi
+fi
+
+if [ -n "$RUNNING_BEFORE_INSTALL" ]; then
+    # Wait for the restarted supervisord to answer
+    for _ in $(seq 1 30); do
+        run_supervisorctl pid > /dev/null 2>&1 && break
+        sleep 1
+    done
+    echo "Starting the programs that were running before the install"
+    for program in $RUNNING_BEFORE_INSTALL; do
+        # Already running (it starts on boot) is fine. One that can't be
+        # started, e.g. because the new configuration doesn't have it, is
+        # reported and skipped.
+        run_supervisorctl start "$program" || \
+            echo "  Couldn't start $program (see the message above)"
+    done
 fi
 
 # Deactivate the virtual environment - we'll be calling all relevant
@@ -2956,6 +3006,18 @@ else
 fi
 echo "  source ${INSTALL_ROOT}/openrvdas/venv/bin/activate"
 echo
+
+if [ "$OPENRVDAS_AUTOSTART" != 'yes' ] && [ -z "$RUNNING_BEFORE_INSTALL" ]; then
+    echo "OpenRVDAS's programs are installed but not running, since they"
+    echo "weren't running before the install and aren't set to start on boot."
+    echo "To start them, run:"
+    if [ $OS_TYPE == 'MacOS' ]; then
+        echo "  supervisorctl start all"
+    else
+        echo "  sudo supervisorctl start all"
+    fi
+    echo
+fi
 
 if [ "$UI_TYPE" == "react" ]; then
     echo "The React web UI has one account, '${WEB_ADMIN_USER}'. Once logged in,"
