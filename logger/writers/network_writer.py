@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 
-import logging
-
 from logger.writers.writer import Writer  # noqa: E402
 
 
 class NetworkWriter(Writer):
-    def __init__(self, network, num_retry=2, eol='',
-                 encoding='utf-8', encoding_errors='ignore'):
-        super().__init__(**kwargs)
-        logging.error("NetworkWriter has been replaced by TCPWriter and UDPWriter")
+    """Replaced by TCPWriter and UDPWriter. Kept so that a config naming it
+    is told what to use instead, rather than that the class doesn't exist;
+    it can't be built (#852). (It used to fail with a NameError instead.)"""
+
+    def __init__(self, *args, **kwargs):
+        raise ValueError('NetworkWriter was replaced by TCPWriter and UDPWriter; '
+                         'use one of those')
 
     def write(self, record):
-        logging.error("not writing anything: NetworkWriter has been replaced "
-                      "by TCPWriter and UDPWriter")
+        raise NotImplementedError('NetworkWriter was replaced by TCPWriter and UDPWriter')

@@ -336,6 +336,19 @@ class TestComponentModules(unittest.TestCase):
             ["[ERROR] configs.plain-on: unknown key 'writer'",
              "[ERROR] configs.probe-on: unknown key 'transfroms'"])
 
+    def test_retired_classes(self):
+        """NetworkReader and NetworkWriter can't be built (#852), so a config
+        using them isn't valid; the error says what replaced them."""
+        for old, new in (('UDPReader', 'NetworkReader'), ('TextFileWriter', 'NetworkWriter')):
+            with self.subTest(retired=new):
+                is_valid, errors = self.validate_text(
+                    MODULE_CONFIG.replace('<<module>>', '').replace(old, new))
+                self.assertFalse(is_valid)
+                replacement = 'TCPReader and UDPReader' if 'Reader' in new else \
+                    'TCPWriter and UDPWriter'
+                self.assertTrue(any(f'{new} was replaced by {replacement}' in e
+                                    for e in errors), errors)
+
     def test_deprecated_key_is_a_warning(self):
         is_valid, errors = self.validate_text(
             MODULE_CONFIG.replace('<<module>>', '') + 'check_format: false\n')

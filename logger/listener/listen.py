@@ -449,8 +449,7 @@ def build_arg_parser():
     ############################
     # Readers
     parser.add_argument('--network', dest='network', default=None,
-                        help='Comma-separated network addresses to read from.  '
-                        'NOTE: This has been REPLACED by --udp and --tcp.')
+                        help='REPLACED by --udp and --tcp; using it is an error.')
 
     parser.add_argument('--tcp', dest='tcp', default=None,
                         help='Comma-separated tcp address to read from, '
@@ -669,8 +668,8 @@ def build_arg_parser():
                         'Will be appended to filename, with one file per date.')
 
     parser.add_argument('--write_network', dest='write_network', default=None,
-                        help='Network address(es) to write to.  NOTE: This has '
-                        'been REPLACED by --write_udp and --write_tcp.')
+                        help='REPLACED by --write_udp and --write_tcp; using it '
+                        'is an error.')
 
     parser.add_argument('--write_tcp', dest='write_tcp', default=None,
                         help='TCP destination host/IP(s) and port(s) to write '
@@ -906,9 +905,7 @@ def listener_from_cli_args(argv, parser, parsed_args):  # noqa: C901
                     refresh_file_spec=all_args.refresh_file_spec))
 
         if new_args.network:
-            encoding = parsed_args.encoding
-            for addr in new_args.network.split(','):
-                readers.append(NetworkReader(network=addr, encoding=encoding))
+            parser.error('--network was replaced by --udp and --tcp; use one of those')
 
         if new_args.tcp:
             eol = all_args.network_eol
@@ -1047,10 +1044,8 @@ def listener_from_cli_args(argv, parser, parsed_args):  # noqa: C901
             writers.append(LogfileWriter(filebase=new_args.write_logfile))
 
         if new_args.write_network:
-            eol = all_args.network_eol
-            encoding = parsed_args.encoding
-            for addr in new_args.write_network.split(','):
-                writers.append(NetworkWriter(network=addr, eol=eol, encoding=encoding))
+            parser.error('--write_network was replaced by --write_udp and --write_tcp; '
+                         'use one of those')
 
         if new_args.write_tcp:
             eol = all_args.network_eol

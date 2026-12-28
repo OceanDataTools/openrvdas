@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 
-import logging
-
 from logger.readers.reader import Reader  # noqa: E402
 
 
 class NetworkReader(Reader):
-    def __init__(self, network, eol='',
-                 encoding='utf-8', encoding_errors='ignore'):
-        logging.error("NetworkReader has been replaced by TCPReader and UDPReader")
+    """Replaced by TCPReader and UDPReader. Kept so that a config naming it
+    is told what to use instead, rather than that the class doesn't exist;
+    it can't be built (#852)."""
+
+    def __init__(self, *args, **kwargs):
+        raise ValueError('NetworkReader was replaced by TCPReader and UDPReader; '
+                         'use one of those')
 
     def read(self):
-        logging.error("not reading anything: NetworkReader has been "
-                      "replaced by TCPReader and UDPReader")
+        raise NotImplementedError('NetworkReader was replaced by TCPReader and UDPReader')
