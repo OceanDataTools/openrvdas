@@ -1,0 +1,42 @@
+###########################################################
+# A cruise definition that FAILS TO LOAD, on purpose: a mode names a
+# config that doesn't exist.
+#
+# The 'on' mode gives logger gyr1 the config gyr1-net, but gyr1's configs
+# are gyr1-off and gyr1-on, and no config gyr1-net is defined: a typo, or
+# a config renamed without updating the modes. Loading this is refused
+# with:
+#
+#   Config 'gyr1-net' for logger 'gyr1' in mode 'on' not found in
+#   top-level configs
+#
+# validate_config reports the same.
+#
+# test/troubleshooting/test_troubleshooting.py checks that it still fails
+# this way.
+###########################################################
+
+cruise:
+  id: fails_to_load_unknown_config
+
+loggers:
+  gyr1:
+    configs: [gyr1-off, gyr1-on]
+
+default_mode: 'off'
+
+modes:
+  'off':
+    gyr1: gyr1-off
+  'on':
+    gyr1: gyr1-net    # THE MISTAKE: there is no config gyr1-net
+
+configs:
+  gyr1-off: {}
+  gyr1-on:
+    readers:
+      class: UDPReader
+      kwargs:
+        port: 6293
+    writers:
+      class: TextFileWriter

@@ -1,0 +1,45 @@
+###########################################################
+# A cruise definition that FAILS TO LOAD, on purpose: two loggers list
+# the same config.
+#
+# Each config may belong to only one logger (#834). Config names are
+# global, so nothing in the format stops two loggers listing one, but two
+# loggers running one config would open the same port twice. Loading this
+# is refused with:
+#
+#   Config 'gyr-on' is listed by loggers gyr1, gyr2: each config may belong
+#   to only one logger (name them e.g. gyr1-gyr-on, gyr2-gyr-on)
+#
+# validate_config reports the same. The fix is what the message suggests:
+# give each logger its own config, named after the logger.
+#
+# test/troubleshooting/test_troubleshooting.py checks that it still fails
+# this way.
+###########################################################
+
+cruise:
+  id: fails_to_load_shared_config
+
+loggers:
+  gyr1:
+    configs: [gyr1-off, gyr-on]
+  gyr2:
+    configs: [gyr2-off, gyr-on]   # THE MISTAKE: gyr1 lists gyr-on too
+
+default_mode: 'off'
+
+modes:
+  'off':
+    gyr1: gyr1-off
+    gyr2: gyr2-off
+
+configs:
+  gyr1-off: {}
+  gyr2-off: {}
+  gyr-on:
+    readers:
+      class: UDPReader
+      kwargs:
+        port: 6292
+    writers:
+      class: TextFileWriter

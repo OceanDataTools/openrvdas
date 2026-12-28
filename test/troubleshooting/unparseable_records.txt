@@ -1,0 +1,4 @@
+gyr1 2014-08-01T00:00:00.123Z this is not what a gyro says
+gyr1 2014-08-01T00:00:00.323Z $HEHDT,not-a-number,T*1B
+zzz9 2014-08-01T00:00:00.523Z $HEHDT,235.95,T*1B
+just some text with no data id or timestamp
