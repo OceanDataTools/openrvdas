@@ -2,14 +2,16 @@
 
 import logging
 import os
+import re
 import tempfile
 import time
+import types
 import unittest
 import warnings
 
 from logger.writers.text_file_writer import TextFileWriter  # noqa: E402
 from server.in_memory_server_api import InMemoryServerAPI  # noqa: E402
-from server.logger_manager import LoggerManager  # noqa: E402
+from server.logger_manager import LoggerManager, mark_stderr_line  # noqa: E402
 
 SAMPLE_DATA = """Permission is hereby granted, free of charge, to any person
 obtaining a copy of this software and associated documentation files
@@ -212,6 +214,94 @@ class TestLoggerManager(unittest.TestCase):
         self.assertFalse(state.runner.is_failed())
         self.assertNotEqual(manager.get_status()['test']['status'], 'FAILED')
         manager.quit()
+
+
+################################################################################
+# How the React console's backend reads a log line (fastapi-template's
+# app/api/updates.py, _LOG_RE); the Django console colours a line by
+# whether it contains ' 40 ERROR ', ' 50 CRITICAL ' and so on.
+REACT_LOG_RE = re.compile(r"^(\S+Z)\s+(\d+)\s+(\w+)\s+(\S+)\s+(.*)$", re.DOTALL)
+
+
+class TestMarkStderrLine(unittest.TestCase):
+    """A logger's traceback is published at its error's level, not as INFO
+    (#855)."""
+
+    def run_lines(self, lines):
+        """Feed lines through mark_stderr_line as one logger would; return
+        each published line's level as the React backend reads it (None for
+        a line it would take as INFO, being unprefixed) and the lines."""
+        state, levels, published = None, [], []
+        for line in lines:
+            out, state = mark_stderr_line(line, state)
+            match = REACT_LOG_RE.match(out)
+            levels.append(match.group(3) if match else None)
+            published.append(out)
+        return levels, published
+
+    def test_traceback_on_its_own_is_an_error(self):
+        """The port-clash case: a logger dies of an exception it never logs."""
+        levels, published = self.run_lines([
+            'Traceback (most recent call last):',
+            '  File ".../udp_reader.py", line 165, in _open_socket',
+            'OSError: [Errno 48] Address already in use'])
+        self.assertEqual(levels, ['ERROR', 'ERROR', 'ERROR'])
+        self.assertTrue(all(' 40 ERROR (stderr) ' in line for line in published))
+        self.assertTrue(published[2].endswith('OSError: [Errno 48] Address already in use'))
+
+    def test_traceback_after_a_critical_line_takes_its_level(self):
+        """The missing_port case."""
+        levels, _ = self.run_lines([
+            '2026-12-28T10:00:01Z 50 CRITICAL serial_reader.py:90 Failed to open port',
+            'Traceback (most recent call last):',
+            'serial.serialutil.SerialException: could not open port'])
+        self.assertEqual(levels, ['CRITICAL', 'CRITICAL', 'CRITICAL'])
+
+    def test_a_log_line_ends_the_block(self):
+        levels, published = self.run_lines([
+            'Traceback (most recent call last):',
+            'ValueError: bad',
+            '2026-12-28T10:00:02Z 20 INFO listener.py:57 Instantiating logger',
+            'a stray print() line'])
+        self.assertEqual(levels, ['ERROR', 'ERROR', 'INFO', None])
+        self.assertEqual(published[3], 'a stray print() line')
+
+    def test_continuation_of_an_error_log_message(self):
+        """logging.exception's traceback follows its ERROR line."""
+        levels, _ = self.run_lines([
+            '2026-12-28T10:00:01Z 40 ERROR listener.py:120 Listener received exception:',
+            '  File "listener.py", line 99, in run',
+            'KeyError: x'])
+        self.assertEqual(levels, ['ERROR', 'ERROR', 'ERROR'])
+
+    def test_ordinary_lines_unchanged(self):
+        lines = ['2026-12-28T10:00:00Z 20 INFO listener.py:91 Running',
+                 '2026-12-28T10:00:00Z 30 WARNING parse.py:12 No formats matched',
+                 'plain output', '']
+        self.assertEqual(self.run_lines(lines)[1], lines)
+
+    def test_blank_line_inside_a_traceback_passes_through(self):
+        """Chained exceptions have blank lines; they stay blank, and the
+        block carries on."""
+        levels, published = self.run_lines([
+            'Traceback (most recent call last):', 'KeyError: x', '',
+            'During handling of the above exception, another exception occurred:'])
+        self.assertEqual(published[2], '')
+        self.assertEqual(levels[3], 'ERROR')
+
+    def test_forward_logger_stderr_keeps_state_per_logger(self):
+        """Each logger's lines are marked by its own history."""
+        writer = RecordingWriter()
+        manager = types.SimpleNamespace(data_server_writer=writer, stderr_error_levels={})
+        forward = LoggerManager._forward_logger_stderr
+        forward(manager, 'gyr1', 'Traceback (most recent call last):')
+        forward(manager, 's330', 'plain output from s330')
+        forward(manager, 'gyr1', 'OSError: nope')
+        lines = [(name, value) for record in writer.records
+                 for name, value in record.fields.items()]
+        self.assertIn(' 40 ERROR (stderr) OSError: nope', lines[2][1])
+        self.assertEqual(lines[2][0], 'stderr:logger:gyr1')
+        self.assertEqual(lines[1], ('stderr:logger:s330', 'plain output from s330'))
 
 
 ################################################################################
