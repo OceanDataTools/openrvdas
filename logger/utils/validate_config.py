@@ -66,7 +66,7 @@ class ConfigValidator:
     KNOWN_READERS = {
         'CachedDataReader', 'ComposedReader', 'DatabaseReader', 'HttpReader',
         'LogfileReader', 'ModBusTCPReader', 'ModBusSerialReader', 'MQTTReader',
-        'NetworkReader', 'PolledSerialReader', 'RedisReader', 'SealogReader',
+        'PolledSerialReader', 'RedisReader', 'SealogReader',
         'SerialReader', 'SocketReader', 'TCPReader', 'TextFileReader',
         'TimeoutReader', 'UDPReader', 'WebsocketReader'
     }
@@ -85,11 +85,18 @@ class ConfigValidator:
         'TrueWindsTransform', 'XMLAggregatorTransform'
     }
 
+    # Classes that are kept only to say what replaced them, and can't be
+    # built (#852)
+    RETIRED_CLASSES = {
+        'NetworkReader': 'TCPReader and UDPReader',
+        'NetworkWriter': 'TCPWriter and UDPWriter',
+    }
+
     KNOWN_WRITERS = {
         'CachedDataWriter', 'ComposedWriter', 'DatabaseWriter', 'EmailWriter',
         'FileWriter', 'GoogleSheetsWriter', 'GrafanaLiveWriter',
         'InfluxDBWriter', 'LogfileWriter', 'LoggerManagerWriter', 'MQTTWriter',
-        'NetworkWriter', 'RecordScreenWriter', 'RedisWriter',
+        'RecordScreenWriter', 'RedisWriter',
         'RegexLogfileWriter', 'SealogWriter', 'SerialWriter', 'SocketWriter',
         'TCPWriter', 'TextFileWriter', 'UDPWriter'
     }
@@ -463,6 +470,11 @@ class ConfigValidator:
                         f"'module' must be a module path, e.g. "
                         f"local.my_ship.modules.my_{component_type}; found {module_name!r}",
                         path=comp_path))
+
+            elif class_name in self.RETIRED_CLASSES:
+                self.errors.append(ValidationError(
+                    f"{class_name} was replaced by {self.RETIRED_CLASSES[class_name]}; "
+                    f"use one of those", path=comp_path))
 
             # Otherwise check it's a known class (skip if it contains variables)
             elif '<<' not in str(class_name) and class_name not in known_classes:

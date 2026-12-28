@@ -23,7 +23,7 @@ class ComposedWriter(Writer):
         ```
         writer = ComposedWriter(transforms=[TimestampTransform(),
                                             PrefixTransform('gyr1')],
-                                writers=[NetworkWriter(':6221'),
+                                writers=[UDPWriter(port=6221),
                                          LogfileWriter('/logs/gyr1')],
                                 )
         ```

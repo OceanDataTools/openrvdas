@@ -2,8 +2,10 @@
 """Tests for logger/listener/listen.py: the config-dict construction path
 (ListenerFromLoggerConfig) and the command-line assembly helpers."""
 
+import contextlib
 import copy
 import importlib
+import io
 import logging
 import os
 import signal
@@ -564,6 +566,31 @@ class TestConnectionTestAllowed(unittest.TestCase):
                 ShipReader)
             self.refused({'class': 'ShipCommandReader', 'module': 'contrib.zz_test_767'},
                          "ShipCommandReader doesn't allow connection tests")
+
+
+################################################################################
+class TestRetiredNetworkComponents(unittest.TestCase):
+    """NetworkReader and NetworkWriter, and listen's --network and
+    --write_network, were replaced long ago. They refuse to run, saying what
+    to use instead, rather than running and doing nothing (or, for
+    NetworkWriter, failing with a NameError) (#852)."""
+
+    def test_classes_refuse_to_be_built(self):
+        for name, replacement in (('NetworkReader', 'TCPReader and UDPReader'),
+                                  ('NetworkWriter', 'TCPWriter and UDPWriter')):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, f'{name} was replaced by {replacement}'):
+                    component_from_config({'class': name, 'kwargs': {'network': ':6221'}})
+
+    def test_listen_options_are_errors(self):
+        for argv, message in ((['--network', ':6221'], '--network was replaced by --udp and --tcp'),
+                              (['--logfile', '/dev/null', '--write_network', ':6221'],
+                               '--write_network was replaced by --write_udp and --write_tcp')):
+            with self.subTest(option=argv[-2]):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                    build_listener(['listen.py'] + argv, build_arg_parser())
+                self.assertIn(message, stderr.getvalue())
 
 
 ################################################################################
