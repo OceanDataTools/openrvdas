@@ -3,33 +3,45 @@
 time. Emit pre-defined messages if lat/lon transition between inside and outside of
 fence.
 
-EEZ files in GML format can be downloaded from https://marineregions.org/eezsearch.php
+Sample logger that switches modes when the ship enters or leaves an EEZ.
+It's the example in the Guide's "Geofencing and Conditional Control",
+which says where to put such a logger in a cruise definition.
 
-Sample logger that switches modes when entering/exiting EEZ:
+- The reader is a CachedDataReader: the named, parsed fields only exist
+  once parse_data has parsed them, and the UDP broadcast carries raw
+  records.
+- GeofenceTransform needs signed decimal degrees, negative for south and
+  west, so the GPS feeding it should use a _Signed device type: for
+  NBP1406's Seapath, NMEA_GPS_INS_Signed, which gives SeapLatitude and
+  SeapLongitude.
+- GeofenceTransform needs the optional packages geopandas and shapely:
+  pip install -e '.[geofence]'. EEZ boundaries in GML format can be
+  downloaded from https://marineregions.org/eezsearch.php.
 ```
-# Read parsed DASRecords from UDP
 readers:
-  class: UDPReader
+  class: CachedDataReader
   kwargs:
-    port: 6224
-# Look for lat/lon values in the DASRecords and emit appropriate commands
-# when entering/leaving EEZ. Note that EEZ files in GML format can be
-# downloaded from https://marineregions.org/eezsearch.php.
+    data_server: localhost:8766
+    subscription:
+      fields:
+        SeapLatitude: {seconds: 0}
+        SeapLongitude: {seconds: 0}
+
 transforms:
   - class: GeofenceTransform
     module: logger.transforms.geofence_transform
     kwargs:
-      latitude_field_name: s330Latitude,
-      longitude_field_name: s330Longitude
-      boundary_file_name: /tmp/eez.gml
-      leaving_boundary_message: set_active_mode write+influx
-      entering_boundary_message: set_active_mode no_write+influx
-# Send the messages that we get from geofence to the LoggerManager
+      latitude_field_name: SeapLatitude
+      longitude_field_name: SeapLongitude
+      boundary_file_name: local/my_ship/boundaries/eez.gml
+      entering_boundary_message: set_active_mode eez
+      leaving_boundary_message: set_active_mode underway
+
 writers:
   - class: LoggerManagerWriter
     module: logger.writers.logger_manager_writer
     kwargs:
-      database: django
+      database: django    # or fastapi, for the React console's backend
       allowed_prefixes:
         - 'set_active_mode '
         - 'sleep '
