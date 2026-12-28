@@ -5,11 +5,18 @@ builds, and which records it passes on as commands.
 The API classes are replaced with stand-ins, built on InMemoryServerAPI,
 so no test opens a real database or needs the web backend's packages.
 """
+import importlib
+import logging
+import os
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
 
+import yaml
+
+from logger.utils.validate_config import ConfigValidator
 from logger.writers.logger_manager_writer import LoggerManagerWriter
 from server.in_memory_server_api import InMemoryServerAPI
 
@@ -97,6 +104,40 @@ class TestWrite(unittest.TestCase):
             writer.write('sleep 2.5')
         sleep.assert_called_once_with(2.5)
         self.assertEqual(self.commands(writer), [])
+
+
+class TestGeofenceExample(unittest.TestCase):
+    """The sample geofence logger in this module's docstring and in
+    GeofenceTransform's is the same, and is a valid config (#858). It had
+    drifted into one that couldn't work: a stray comma, a reader of raw
+    records, field names and modes that existed nowhere."""
+
+    @staticmethod
+    def example(module):
+        docstring = importlib.import_module(module).__doc__
+        return docstring.split('```\n')[1]
+
+    def test_both_docstrings_carry_the_same_example(self):
+        self.assertEqual(self.example('logger.writers.logger_manager_writer'),
+                         self.example('logger.transforms.geofence_transform'))
+
+    def test_example_is_a_valid_config(self):
+        text = self.example('logger.writers.logger_manager_writer')
+        config = yaml.safe_load(text)
+        self.assertEqual(config['readers']['class'], 'CachedDataReader')
+        transform = config['transforms'][0]['kwargs']
+        self.assertEqual(transform['latitude_field_name'], 'SeapLatitude')
+        self.assertEqual(transform['longitude_field_name'], 'SeapLongitude')
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, 'geofence.yaml')
+            with open(path, 'w') as f:
+                f.write(text)
+            logging.disable(logging.CRITICAL)
+            try:
+                _, problems = ConfigValidator().validate_file(path)
+            finally:
+                logging.disable(logging.NOTSET)
+        self.assertEqual([str(p) for p in problems if p.severity == 'error'], [])
 
 
 if __name__ == '__main__':
