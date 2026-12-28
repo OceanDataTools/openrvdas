@@ -1,16 +1,17 @@
 ###########################################################
-# A cruise definition that FAILS TO LOAD in the web UI, on purpose: a
-# cruise date that isn't a date.
+# A cruise definition that FAILS TO LOAD, on purpose: a cruise date that
+# isn't a date.
 #
-# The web UI's load refuses it with:
+# Both consoles refuse it when it's loaded, and validate_config reports
+# it (#853), with:
 #
 #   Cruise start 'soon' isn't a date; use YYYY-MM-DD, e.g. 2026-01-05
 #
-# Everything else in the file is fine. validate_config doesn't check
-# cruise dates yet (#853), so it passes this file.
+# Everything else in the file is fine. A date may be quoted
+# ('2026-01-05') or not (2026-01-05), or an ISO 8601 date and time.
 #
-# test/troubleshooting/test_troubleshooting.py checks that the rest of the
-# definition is valid, so the date stays the only mistake.
+# test/troubleshooting/test_troubleshooting.py checks that it still fails
+# this way, and that the date stays the only mistake.
 ###########################################################
 
 cruise:

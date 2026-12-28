@@ -6,6 +6,11 @@ Validates three types of YAML configuration files:
 2. Logger configurations (individual logger configs)
 3. Cruise definitions (cruise config files with loggers, modes, etc.)
 
+It checks structure, class names and keys, but it doesn't build readers or
+writers, which would open ports and files: so it can't tell whether a port,
+device or database is reachable, or whether a component's arguments will
+work when it's built. "All valid" means "well formed", not "will run".
+
 Beyond checking structure, it builds the transforms listed in
 BUILDABLE_TRANSFORMS - such as ComputedFieldsTransform, whose equations are
 checked when it is built - so that errors they would only report when a
@@ -37,6 +42,8 @@ import importlib
 import os
 import sys
 from typing import Dict, List, Any, Tuple
+
+from logger.utils.timestamp import cruise_date  # noqa: E402
 
 try:
     import yaml
@@ -707,6 +714,12 @@ class ConfigValidator:
                         "Missing 'id' in cruise section",
                         path="cruise",
                         severity="warning"))
+                # What both consoles accept as a cruise date (#853)
+                for name in ('start', 'end'):
+                    try:
+                        cruise_date(name, cruise.get(name))
+                    except ValueError as e:
+                        self.errors.append(ValidationError(str(e), path=f"cruise.{name}"))
             else:
                 self.errors.append(ValidationError(
                     "'cruise' should be a dictionary with 'id', 'start', 'end'",
@@ -1005,6 +1018,11 @@ def main():
         description="Validate OpenRVDAS configuration files",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
+It checks structure, class names and keys. It doesn't build readers or
+writers, so it can't tell whether a port, device or database is reachable,
+or whether a component's arguments will work: "All valid" means "well
+formed", not "will run".
+
 Examples:
   %(prog)s config.yaml                    Validate a single file
   %(prog)s -v config.yaml                 Verbose output

@@ -15,8 +15,8 @@ import time
 
 import django
 
-from logger.utils.timestamp import datetime_obj, datetime_obj_from_timestamp  # noqa: E402
-from logger.utils.timestamp import DATE_FORMAT  # noqa: E402
+from logger.utils.timestamp import datetime_obj_from_timestamp  # noqa: E402
+from logger.utils.timestamp import cruise_date  # noqa: E402
 from logger.utils import read_config  # noqa: E402
 
 from server.server_api import ServerAPI  # noqa: E402
@@ -769,12 +769,11 @@ class DjangoServerAPI(ServerAPI):
                 # Assemble the top-level information about the cruise
                 # definition. If no cruise name, just call it 'Cruise'.
                 cruise_id = cruise_def.get('id', 'Cruise')
-                cruise_start = cruise_def.get('start')
-                if cruise_start:
-                    cruise_start = datetime_obj(cruise_start, time_format=DATE_FORMAT)
-                cruise_end = cruise_def.get('end')
-                if cruise_end:
-                    cruise_end = datetime_obj(cruise_end, time_format=DATE_FORMAT)
+                # An unquoted YAML date, which used to fail here with a
+                # TypeError, is accepted, as the React console's backend
+                # does (#853)
+                cruise_start = cruise_date('start', cruise_def.get('start'))
+                cruise_end = cruise_date('end', cruise_def.get('end'))
                 config_filename = cruise_def.get('config_filename')
 
                 # Delete old cruise. There should be only one, but...
