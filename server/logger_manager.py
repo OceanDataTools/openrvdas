@@ -32,6 +32,7 @@ import hashlib
 import logging
 import multiprocessing
 import os
+import re
 import signal
 import socket  # to get hostname
 import sys
@@ -47,6 +48,7 @@ from server.server_api import ServerAPI  # noqa: E402
 from server.state_journal import StateJournal, config_hash  # noqa: E402
 from logger.transforms.to_das_record_transform import ToDASRecordTransform  # noqa: E402
 from logger.utils.stderr_logging import DEFAULT_LOGGING_FORMAT  # noqa: E402
+from logger.utils.timestamp import LOGGING_TIME_FORMAT  # noqa: E402
 from logger.utils.stderr_logging import StdErrLoggingHandler  # noqa: E402
 from logger.utils.read_config import read_config, expand_cruise_definition  # noqa: E402
 
@@ -205,6 +207,9 @@ class LoggerManager:
             self.data_server_writer = None
 
         self.stderr_file_pattern = stderr_file_pattern
+        # For each logger, the level that its stderr lines without a log
+        # prefix - a traceback's - are shown at, or None (#855)
+        self.stderr_error_levels = {}
         self.stderr_max_bytes = stderr_max_bytes
         self.stderr_backup_count = stderr_backup_count
         self.max_tries = max_tries
@@ -866,10 +871,14 @@ class LoggerManager:
     ############################
     def _forward_logger_stderr(self, logger, line):
         """Receive one line of a logger's stderr from its LoggerRunner's
-        relay thread and forward it to the cached data server. Lines arrive
-        already formatted/timestamped by the logger process itself.
+        relay thread and forward it to the cached data server. Most lines
+        arrive already formatted/timestamped by the logger process itself;
+        a traceback's don't, and is marked with the error's level (#855).
+        Each logger's lines arrive in order, from its own relay thread.
         """
         if self.data_server_writer:
+            line, self.stderr_error_levels[logger] = mark_stderr_line(
+                line, self.stderr_error_levels.get(logger))
             record = DASRecord(data_id='stderr',
                                fields={'stderr:logger:' + logger: line})
             self.data_server_writer.write(record)
@@ -884,6 +893,48 @@ class LoggerManager:
             self.data_server_writer.write(das_record)
         else:
             logging.info('Update: %s: %s', field_name, record)
+
+
+################################################################################
+# A line as loggers' logging writes it (stderr_logging.DEFAULT_LOGGING_FORMAT):
+# "<time>Z <levelno> <levelname> <file>:<line> <message>"
+LOG_LINE_PREFIX = re.compile(r'^\S+Z\s+(\d+)\s+\w+\s+\S+\s')
+
+
+def mark_stderr_line(line, error_level):
+    """Give a line of a logger's stderr that has no log prefix the level of
+    the error it belongs to, so the consoles show it as one (#855).
+
+    A traceback bypasses logging: Python writes it straight to stderr, so its
+    lines have no "<time>Z <levelno> <levelname> ..." prefix, and both
+    consoles took them for INFO - the React Logs page filed them there, and
+    the Django console didn't colour them - though they say why the logger
+    died. Only the first line of a multi-line log message has a prefix,
+    either.
+
+    error_level is this logger's state: the level its bare lines are shown
+    at, or None. A 'Traceback (most recent call last):' line starts an ERROR
+    block; an ERROR or CRITICAL log line starts one at its own level, for
+    what follows it (e.g. logging.exception's traceback); any other log line
+    ends it. A bare line in a block is given a prefix in the usual format,
+    with this time and '(stderr)' for the file, which both consoles read the
+    way they read any log line. Blank lines, and bare lines outside a block,
+    are left as they are. The logger's stderr file on disk is unaffected:
+    LoggerRunner writes it separately.
+
+    Returns (the line to publish, the logger's new error_level).
+    """
+    match = LOG_LINE_PREFIX.match(line)
+    if match:
+        levelno = int(match.group(1))
+        return line, (levelno if levelno >= logging.ERROR else None)
+    if line.startswith('Traceback (most recent call last):'):
+        error_level = max(error_level or 0, logging.ERROR)
+    if not error_level or not line.strip():
+        return line, error_level
+    now = time.strftime(LOGGING_TIME_FORMAT, time.gmtime())
+    return (f'{now}Z {error_level} {logging.getLevelName(error_level)} (stderr) {line}',
+            error_level)
 
 
 ################################################################################
