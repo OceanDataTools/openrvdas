@@ -2052,6 +2052,7 @@ ${DJANGO_GUI_COMMENT}autostart=$AUTOSTART
 ${DJANGO_GUI_COMMENT}autorestart=true
 ${DJANGO_GUI_COMMENT}startretries=3
 ${DJANGO_GUI_COMMENT}killasgroup=true
+${DJANGO_GUI_COMMENT}stopasgroup=true
 ${DJANGO_GUI_COMMENT}stderr_logfile=/var/log/openrvdas/nginx.stderr
 ${DJANGO_GUI_COMMENT}stderr_logfile_maxbytes=${STDERR_LOGFILE_MAXBYTES}
 ${DJANGO_GUI_COMMENT}stderr_logfile_maxbackups=${STDERR_LOGFILE_MAXBACKUPS}
@@ -2088,6 +2089,7 @@ ${REACT_GUI_COMMENT}autostart=$AUTOSTART
 ${REACT_GUI_COMMENT}autorestart=true
 ${REACT_GUI_COMMENT}startretries=3
 ${REACT_GUI_COMMENT}killasgroup=true
+${REACT_GUI_COMMENT}stopasgroup=true
 ${REACT_GUI_COMMENT}stderr_logfile=/var/log/openrvdas/nginx.stderr
 ${REACT_GUI_COMMENT}stderr_logfile_maxbytes=${STDERR_LOGFILE_MAXBYTES}
 ${REACT_GUI_COMMENT}stderr_logfile_maxbackups=${STDERR_LOGFILE_MAXBACKUPS}
@@ -2101,6 +2103,7 @@ ${REACT_GUI_COMMENT}autostart=$AUTOSTART
 ${REACT_GUI_COMMENT}autorestart=true
 ${REACT_GUI_COMMENT}startretries=3
 ${REACT_GUI_COMMENT}killasgroup=true
+${REACT_GUI_COMMENT}stopasgroup=true
 ${REACT_GUI_COMMENT}stderr_logfile=/var/log/openrvdas/uvicorn.stderr
 ${REACT_GUI_COMMENT}stderr_logfile_maxbytes=${STDERR_LOGFILE_MAXBYTES}
 ${REACT_GUI_COMMENT}stderr_logfile_maxbackups=${STDERR_LOGFILE_MAXBACKUPS}
@@ -2901,6 +2904,15 @@ echo "#########################################################################"
 echo "Restarting services: supervisor"
 # If we're on MacOS
 if [ $OS_TYPE == 'MacOS' ]; then
+    # Stop the programs first. 'brew services restart' has launchd stop
+    # supervisord, which can end before supervisord has finished stopping
+    # its programs (it waits up to stopwaitsecs for each). Each program
+    # runs in its own process group, so they outlive it, and the new
+    # supervisord then starts a second copy beside them (#847). 'stop all'
+    # returns once each program has stopped. It fails when supervisord
+    # isn't running yet, as on a first install; the restart then starts it.
+    echo "Stopping the programs supervisord runs"
+    "${HOMEBREW_PREFIX}/bin/supervisorctl" -c "${HOMEBREW_PREFIX}/etc/supervisord.conf" stop all || true
     brew services restart supervisor
 
 # Linux
