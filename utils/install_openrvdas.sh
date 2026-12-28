@@ -3016,7 +3016,6 @@ if [ "$OPENRVDAS_AUTOSTART" != 'yes' ] && [ -z "$RUNNING_BEFORE_INSTALL" ]; then
     else
         echo "  sudo supervisorctl start all"
     fi
-    echo "('supervisorctl status' lists them; 'start' also takes a single name.)"
     echo
 fi
 
