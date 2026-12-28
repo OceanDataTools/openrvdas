@@ -5,7 +5,13 @@
 # formulas in logger/utils/truewinds/truew.py.
 #
 # Run with:
-#   logger/listener/listen.py --config_file test/configs/computed_true_winds.yaml
+#   listen --config_file test/configs/computed_true_winds.yaml
+#
+# It reads its five inputs (S330 course, heading and speed, and Mwx port
+# relative wind) from the cached data server at localhost:8766, so it
+# prints nothing unless something is feeding the server those fields: for
+# example NBP1406_cruise.yaml running with the simulator, in any mode but
+# 'off' (its parse_data logger sends the parsed fields to the server).
 #
 # test/logger/transforms/test_computed_fields_transform.py checks that this
 # config gives the same results as TrueWindsTransform.
