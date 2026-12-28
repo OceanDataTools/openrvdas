@@ -58,14 +58,8 @@ from logger.transforms import *
 from logger.writers import *
 from logger.utils import read_config, timestamp, nmea_parser, record_parser
 from logger.utils.stderr_logging import StdErrLoggingHandler, STDERR_FORMATTER
-from logger.listener.listener import Listener
+from logger.listener.listener import Listener, CONFIG_KEYS, DEPRECATED_CONFIG_KEYS  # noqa: F401
 from logger.readers.reader import Reader
-
-# The top-level config keys ListenerFromLoggerConfig accepts: the Listener's
-# arguments. Any other key is refused, except the deprecated ones, which are
-# no longer used and are dropped with a warning.
-CONFIG_KEYS = set(inspect.signature(Listener.__init__).parameters) - {'self'}
-DEPRECATED_CONFIG_KEYS = {'check_format'}
 
 # With --parent_pid, how often to check that our parent is still alive, and
 # how long to allow for an orderly shutdown once it isn't (#829).

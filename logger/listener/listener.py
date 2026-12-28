@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import inspect
 import logging
 import time
 
@@ -135,3 +136,11 @@ class Listener:
         writer."""
         self.reader.close()
         self.writer.close()
+
+
+# The top-level keys a logger config may have: the Listener's arguments.
+# ListenerFromLoggerConfig refuses any other key, except the deprecated
+# ones, which are no longer used and are dropped with a warning; and
+# read_config refuses them when it loads a cruise definition (#851).
+CONFIG_KEYS = set(inspect.signature(Listener.__init__).parameters) - {'self'}
+DEPRECATED_CONFIG_KEYS = {'check_format'}

@@ -128,8 +128,9 @@ def expand_cruise_definition(input_dict, errors: Optional[List[str]] = None,
     result = expand_logger_definitions(result, errors=errors)
     result = expand_modes(result, errors=errors)
 
-    # Each config belongs to one logger (#758)
-    for problem in check_one_logger_per_config(result):
+    # Each config belongs to one logger (#758), and has only keys the
+    # Listener accepts (#851)
+    for problem in check_one_logger_per_config(result) + check_config_keys(result):
         if errors is None:
             raise ValueError(problem)
         _report_error(problem, errors)
@@ -851,6 +852,40 @@ def check_one_logger_per_config(definition) -> List[str]:
                      else "isn't among its configs")
             problems.append(f"Mode '{mode_name}' gives logger '{logger_name}' the "
                             f"config '{config_name}', which {whose}")
+    return problems
+
+
+###################
+def check_config_keys(definition) -> List[str]:
+    """Return a message for each config in an expanded cruise definition
+    with a top-level key the Listener would refuse, e.g. 'writer' for
+    'writers' (#851). Without this, the definition loads and the mistake
+    only shows when the logger starts and fails. Deprecated keys, which the
+    Listener drops, are logged as warnings rather than refused.
+    """
+    # Imported here: listener.py's imports lead back to code that uses
+    # this module
+    from logger.listener.listener import CONFIG_KEYS, DEPRECATED_CONFIG_KEYS
+
+    owners = {}  # config name -> the logger that lists it
+    for logger_name, logger_def in (definition.get('loggers') or {}).items():
+        for config_name in (logger_def or {}).get('configs') or []:
+            owners.setdefault(config_name, logger_name)
+
+    problems = []
+    for config_name, config in (definition.get('configs') or {}).items():
+        if not isinstance(config, dict):
+            continue
+        whose = f" (logger '{owners[config_name]}')" if config_name in owners else ''
+        for key in config:
+            if key in CONFIG_KEYS:
+                continue
+            if key in DEPRECATED_CONFIG_KEYS:
+                logging.warning(f"Config '{config_name}'{whose}: '{key}' is "
+                                f"deprecated and ignored")
+                continue
+            problems.append(f"Config '{config_name}'{whose}: unknown key '{key}'; "
+                            f"valid keys are {', '.join(sorted(CONFIG_KEYS))}")
     return problems
 
 
