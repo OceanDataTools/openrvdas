@@ -43,7 +43,7 @@ writers:
   - class: LoggerManagerWriter
     module: logger.writers.logger_manager_writer
     kwargs:
-      database: fastapi
+      database: django    # or fastapi, for the React UI's backend
       allowed_prefixes:
         - 'set_active_mode '
         - 'sleep '
