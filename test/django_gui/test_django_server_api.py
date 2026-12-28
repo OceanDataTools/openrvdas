@@ -4,6 +4,7 @@
 via "./manage.py test". Disabled until we figure out how to force it to use the test database.
 """
 
+import copy
 import logging
 import os
 import sys
@@ -235,6 +236,28 @@ class TestDjangoServerAPI(TestCase):
         with self.assertRaises(ValueError) as cm:
             api.load_configuration(shared)
         self.assertIn("Config 'off' is listed by loggers gyr1, mwx1", str(cm.exception))
+
+    ############################
+    def test_cruise_dates(self):
+        """An unquoted YAML date, which YAML reads as a date object, used to
+        fail with a TypeError; it loads now, as an ISO date and time does.
+        A date that isn't one is refused with a message saying so (#853)."""
+        import datetime
+        api = DjangoServerAPI()
+        for start in (datetime.date(2017, 1, 1), '2017-01-01T00:00:00Z', '2017-01-01'):
+            with self.subTest(start=start):
+                try:
+                    api.delete_configuration()
+                except ValueError:
+                    pass
+                definition = copy.deepcopy(sample_test_0)
+                definition['cruise']['start'] = start
+                api.load_configuration(definition)
+                self.assertEqual(api.get_configuration()['start'].date(), datetime.date(2017, 1, 1))
+        definition = copy.deepcopy(sample_test_0)
+        definition['cruise']['start'] = 'soon'
+        with self.assertRaisesRegex(ValueError, "Cruise start 'soon' isn't a date"):
+            api.load_configuration(definition)
 
 
 ################################################################################

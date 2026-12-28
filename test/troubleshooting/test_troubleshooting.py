@@ -19,6 +19,7 @@ import serial
 from logger.listener.listen import ListenerFromLoggerConfig, component_from_config
 from logger.utils.read_config import (check_one_logger_per_config,
                                       expand_cruise_definition, read_config)
+from logger.utils.timestamp import cruise_date
 from logger.utils.validate_config import ConfigValidator
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -160,15 +161,18 @@ class TestDefinitionsThatFailToLoad(unittest.TestCase):
             ListenerFromLoggerConfig(config)
 
     def test_bad_date_is_the_only_mistake(self):
-        """The web backend refuses 'start: soon' (checked in its own tests,
-        since it isn't importable here); the rest must stay valid."""
+        """Both consoles refuse 'start: soon' when it's loaded (the React
+        backend in its own tests, since it isn't importable here), and
+        validate_config reports it, and nothing else (#853)."""
         definition = load('fails_to_load_bad_date.yaml')
         self.assertEqual(definition['cruise']['start'], 'soon')
         self.assertEqual(check_one_logger_per_config(definition), [])
-        # validate_config doesn't check dates yet (#853). When it does, this
-        # becomes an assertion that it reports the date, and only that.
-        self.assertEqual(errors_from_validate_config(
-            os.path.join(HERE, 'fails_to_load_bad_date.yaml')), [])
+        message = "Cruise start 'soon' isn't a date; use YYYY-MM-DD, e.g. 2026-01-05"
+        with self.assertRaisesRegex(ValueError, message):
+            cruise_date('start', definition['cruise']['start'])
+        errors = errors_from_validate_config(
+            os.path.join(HERE, 'fails_to_load_bad_date.yaml'))
+        self.assertEqual([(e.path, e.message) for e in errors], [('cruise.start', message)])
 
 
 if __name__ == '__main__':

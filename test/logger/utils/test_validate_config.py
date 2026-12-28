@@ -551,5 +551,47 @@ class TestOptionalPackages(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+class TestCruiseDates(unittest.TestCase):
+    """validate_config flags a cruise date neither console would load (#853)."""
+
+    DEFINITION = """
+cruise:
+  id: TEST
+  start: <<start>>
+  end: '2026-12-31'
+loggers:
+  gyr1: {configs: [gyr1-off]}
+modes:
+  'off': {gyr1: gyr1-off}
+default_mode: 'off'
+configs:
+  gyr1-off: {}
+"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+
+    def errors(self, start):
+        path = os.path.join(self.temp_dir.name, 'cruise.yaml')
+        with open(path, 'w') as f:
+            f.write(self.DEFINITION.replace('<<start>>', start))
+        logging.disable(logging.CRITICAL)
+        try:
+            _, problems = ConfigValidator().validate_file(path)
+        finally:
+            logging.disable(logging.NOTSET)
+        return [(p.path, p.message) for p in problems if p.severity == 'error']
+
+    def test_good_dates_pass(self):
+        for start in ("'2026-01-05'", '2026-01-05', "'2026-01-05T12:00:00Z'"):
+            with self.subTest(start=start):
+                self.assertEqual(self.errors(start), [])
+
+    def test_bad_date_reported(self):
+        self.assertEqual(self.errors('soon'), [(
+            'cruise.start', "Cruise start 'soon' isn't a date; use YYYY-MM-DD, e.g. 2026-01-05")])
+
+
 if __name__ == '__main__':
     unittest.main()
