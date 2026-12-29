@@ -913,10 +913,13 @@ def mark_stderr_line(line, error_level):
     either.
 
     error_level is this logger's state: the level its bare lines are shown
-    at, or None. A 'Traceback (most recent call last):' line starts an ERROR
-    block; an ERROR or CRITICAL log line starts one at its own level, for
-    what follows it (e.g. logging.exception's traceback); any other log line
-    ends it. A bare line in a block is given a prefix in the usual format,
+    at, or None. An ERROR or CRITICAL log line starts a block at its own
+    level, for what follows it (e.g. the rest of a multi-line message); any
+    other log line ends it. A traceback starts a CRITICAL block, or raises
+    the block it's in to CRITICAL, as does the 'Exception in thread ...:'
+    line Python prints before a thread's traceback: a traceback means the
+    logger, or that thread, has stopped, however it was logged first (#867).
+    A bare line in a block is given a prefix in the usual format,
     with this time and '(stderr)' for the file, which both consoles read the
     way they read any log line. Blank lines, and bare lines outside a block,
     are left as they are. The logger's stderr file on disk is unaffected:
@@ -928,8 +931,9 @@ def mark_stderr_line(line, error_level):
     if match:
         levelno = int(match.group(1))
         return line, (levelno if levelno >= logging.ERROR else None)
-    if line.startswith('Traceback (most recent call last):'):
-        error_level = max(error_level or 0, logging.ERROR)
+    if (line.startswith('Traceback (most recent call last):')
+            or line.startswith('Exception in thread ') and line.rstrip().endswith(':')):
+        error_level = logging.CRITICAL
     if not error_level or not line.strip():
         return line, error_level
     now = time.strftime(LOGGING_TIME_FORMAT, time.gmtime())
