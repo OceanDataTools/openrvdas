@@ -17,10 +17,10 @@
 # GeofenceTransform switching modes at an EEZ boundary; see
 # logger/writers/logger_manager_writer.py.
 #
-# NOTE: this uses "database: django", so it needs the Django GUI's database,
-# and fails on a React-UI install ("Django tables do not appear to be
-# initialized"). LoggerManagerWriter offers django, memory and sqlite, but
-# not yet the FastAPI backend the React UI uses (#850).
+# "database" must name the database the running logger_manager uses: django
+# for the Django GUI, as here, or fastapi for the React UI's backend. With
+# the wrong one, the commands don't reach it; django on a React-UI install
+# fails with "Django tables do not appear to be initialized".
 
 readers:
   class: TextFileReader
@@ -29,7 +29,7 @@ writers:
   - class: LoggerManagerWriter
     module: logger.writers.logger_manager_writer
     kwargs:
-      database: django
+      database: django    # or fastapi, for the React UI's backend
       allowed_prefixes:
         - 'set_active_mode '
         - 'sleep '
