@@ -3,12 +3,15 @@
 import logging
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import time
 import types
 import unittest
 import warnings
 
+from logger.utils.stderr_logging import DEFAULT_LOGGING_FORMAT  # noqa: E402
 from logger.writers.text_file_writer import TextFileWriter  # noqa: E402
 from server.in_memory_server_api import InMemoryServerAPI  # noqa: E402
 from server.logger_manager import LoggerManager, mark_stderr_line  # noqa: E402
@@ -223,9 +226,18 @@ class TestLoggerManager(unittest.TestCase):
 REACT_LOG_RE = re.compile(r"^(\S+Z)\s+(\d+)\s+(\w+)\s+(\S+)\s+(.*)$", re.DOTALL)
 
 
+def stderr_of(*program):
+    """The stderr lines a small Python program writes, run as a process, as
+    a logger's are (LOGGING_FORMAT is the logger's log line format)."""
+    source = 'LOGGING_FORMAT = %r\n' % DEFAULT_LOGGING_FORMAT + '\n'.join(program)
+    result = subprocess.run([sys.executable, '-c', source],
+                            capture_output=True, text=True, timeout=30)
+    return result.stderr.splitlines()
+
+
 class TestMarkStderrLine(unittest.TestCase):
-    """A logger's traceback is published at its error's level, not as INFO
-    (#855)."""
+    """A logger's traceback is published as CRITICAL, not as INFO (#855,
+    #867)."""
 
     def run_lines(self, lines):
         """Feed lines through mark_stderr_line as one logger would; return
@@ -239,14 +251,14 @@ class TestMarkStderrLine(unittest.TestCase):
             published.append(out)
         return levels, published
 
-    def test_traceback_on_its_own_is_an_error(self):
-        """The port-clash case: a logger dies of an exception it never logs."""
+    def test_traceback_on_its_own_is_critical(self):
+        """A logger dies of an exception it never logs."""
         levels, published = self.run_lines([
             'Traceback (most recent call last):',
             '  File ".../udp_reader.py", line 165, in _open_socket',
             'OSError: [Errno 48] Address already in use'])
-        self.assertEqual(levels, ['ERROR', 'ERROR', 'ERROR'])
-        self.assertTrue(all(' 40 ERROR (stderr) ' in line for line in published))
+        self.assertEqual(levels, ['CRITICAL', 'CRITICAL', 'CRITICAL'])
+        self.assertTrue(all(' 50 CRITICAL (stderr) ' in line for line in published))
         self.assertTrue(published[2].endswith('OSError: [Errno 48] Address already in use'))
 
     def test_traceback_after_a_critical_line_takes_its_level(self):
@@ -263,16 +275,51 @@ class TestMarkStderrLine(unittest.TestCase):
             'ValueError: bad',
             '2026-12-28T10:00:02Z 20 INFO listener.py:57 Instantiating logger',
             'a stray print() line'])
-        self.assertEqual(levels, ['ERROR', 'ERROR', 'INFO', None])
+        self.assertEqual(levels, ['CRITICAL', 'CRITICAL', 'INFO', None])
         self.assertEqual(published[3], 'a stray print() line')
 
     def test_continuation_of_an_error_log_message(self):
-        """logging.exception's traceback follows its ERROR line."""
+        """The rest of a multi-line ERROR message, with no traceback, stays
+        at ERROR."""
         levels, _ = self.run_lines([
             '2026-12-28T10:00:01Z 40 ERROR listener.py:120 Listener received exception:',
             '  File "listener.py", line 99, in run',
             'KeyError: x'])
         self.assertEqual(levels, ['ERROR', 'ERROR', 'ERROR'])
+
+    def test_traceback_after_an_error_line_is_critical(self):
+        """The port_clash_b case: Listener.run() logs the exception with
+        logging.exception, at ERROR, and raises it again, so Python prints
+        the traceback a second time. Both copies are CRITICAL, like
+        missing_port's."""
+        levels, _ = self.run_lines(stderr_of(
+            'import logging, sys',
+            'logging.basicConfig(stream=sys.stderr, format=LOGGING_FORMAT,',
+            '                    datefmt="%Y-%m-%dT%H:%M:%S")',
+            'try:',
+            '    raise OSError(48, "Address already in use")',
+            'except OSError:',
+            '    logging.exception("Listener port_clash_b-on received exception:")',
+            '    raise'))
+        self.assertEqual(levels[0], 'ERROR')
+        self.assertEqual(len(levels), 7)
+        self.assertEqual(set(levels[1:]), {'CRITICAL'})
+
+    def test_thread_exception_is_critical_from_its_first_line(self):
+        """Python names the thread on a line of its own, before the
+        traceback; it's marked with the traceback, since it says which thread
+        stopped while the logger carries on."""
+        lines = stderr_of(
+            'import threading',
+            'def _run_reader():',
+            '    raise OSError(48, "Address already in use")',
+            'thread = threading.Thread(target=_run_reader)',
+            'thread.start()',
+            'thread.join()')
+        self.assertTrue(lines[0].startswith('Exception in thread '))
+        levels, published = self.run_lines(lines)
+        self.assertEqual(set(levels), {'CRITICAL'})
+        self.assertTrue(published[0].endswith(lines[0]))
 
     def test_ordinary_lines_unchanged(self):
         lines = ['2026-12-28T10:00:00Z 20 INFO listener.py:91 Running',
@@ -287,7 +334,7 @@ class TestMarkStderrLine(unittest.TestCase):
             'Traceback (most recent call last):', 'KeyError: x', '',
             'During handling of the above exception, another exception occurred:'])
         self.assertEqual(published[2], '')
-        self.assertEqual(levels[3], 'ERROR')
+        self.assertEqual(levels[3], 'CRITICAL')
 
     def test_forward_logger_stderr_keeps_state_per_logger(self):
         """Each logger's lines are marked by its own history."""
@@ -299,7 +346,7 @@ class TestMarkStderrLine(unittest.TestCase):
         forward(manager, 'gyr1', 'OSError: nope')
         lines = [(name, value) for record in writer.records
                  for name, value in record.fields.items()]
-        self.assertIn(' 40 ERROR (stderr) OSError: nope', lines[2][1])
+        self.assertIn(' 50 CRITICAL (stderr) OSError: nope', lines[2][1])
         self.assertEqual(lines[2][0], 'stderr:logger:gyr1')
         self.assertEqual(lines[1], ('stderr:logger:s330', 'plain output from s330'))
 
