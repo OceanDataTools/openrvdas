@@ -26,9 +26,10 @@
 #   curl -fsSL https://raw.githubusercontent.com/oceandatatools/openrvdas/dev/utils/install_openrvdas.sh -o /tmp/install_openrvdas.sh
 #   bash /tmp/install_openrvdas.sh
 #
-# If it detects that it is running inside an existing clone it will
-# offer to use that clone's location as the install root instead of
-# the default (/opt).
+# If it is run from inside a clone named openrvdas, it offers the
+# clone's parent directory as the install root, which makes that clone
+# the installation. When that isn't already the default, it says so,
+# and what it means for the clone.
 #
 # It should be re-run after 'git pull' to pick up new dependencies,
 # updated config templates, or service definition changes. Ordinary
@@ -919,7 +920,15 @@ function install_openrvdas {
       # Try local branch first; if not found, try tracking the remote branch
       if ! git checkout "$OPENRVDAS_BRANCH" 2>/dev/null && \
          ! git checkout -b "$OPENRVDAS_BRANCH" "origin/$OPENRVDAS_BRANCH" 2>/dev/null ; then
-        echo "ERROR: Branch '$OPENRVDAS_BRANCH' not found in $OPENRVDAS_REPO"
+        if git rev-parse --verify --quiet "refs/remotes/origin/$OPENRVDAS_BRANCH" >/dev/null ; then
+          # The branch is there, so the checkout itself failed: most often,
+          # local changes it would overwrite. Show git's own reason.
+          echo "ERROR: Couldn't switch $INSTALL_ROOT/openrvdas to branch '$OPENRVDAS_BRANCH':"
+          git checkout "$OPENRVDAS_BRANCH" 2>&1 | sed 's/^/  /'
+          echo "Fix that in $INSTALL_ROOT/openrvdas, then run the installer again."
+        else
+          echo "ERROR: Branch '$OPENRVDAS_BRANCH' not found in $OPENRVDAS_REPO"
+        fi
         exit_gracefully
       fi
       git pull
@@ -2315,26 +2324,29 @@ if [ $OS_TYPE != 'MacOS' ]; then
     set_hostname $HOSTNAME
 fi
 
-# Check whether this script is being run from inside an existing openrvdas clone.
+# If this script is being run from inside a clone named openrvdas, offer the
+# clone's parent as the install root. The installer always installs to
+# <root>/openrvdas, so accepting it makes this clone the installation. When
+# the parent already is the default, as on a rerun from the installed copy,
+# there's nothing to say. Otherwise say what accepting it does to the clone
+# (see install_openrvdas): only its location is used, not its state.
 SCRIPT_GIT_ROOT=$(git -C "$(dirname "$(realpath "$0")")" rev-parse --show-toplevel 2>/dev/null || true)
 if [ -n "$SCRIPT_GIT_ROOT" ] && [ "$(basename "$SCRIPT_GIT_ROOT")" = "openrvdas" ]; then
     CLONE_PARENT=$(dirname "$SCRIPT_GIT_ROOT")
-    echo "This script appears to be running from an existing openrvdas clone at:"
-    echo "  $SCRIPT_GIT_ROOT"
-    echo
-    echo "You can either:"
-    echo "  1) Use this existing clone (install root: $CLONE_PARENT)"
-    echo "  2) Install to the standard location (install root: $DEFAULT_INSTALL_ROOT)"
-    echo
-    read -p "Use existing clone at $SCRIPT_GIT_ROOT? (yes/no) [yes] " USE_EXISTING_CLONE
-    USE_EXISTING_CLONE=${USE_EXISTING_CLONE:-yes}
-    if [ "$USE_EXISTING_CLONE" = "yes" ]; then
+    # Compare physical paths, so a symlinked or trailing-slash default matches
+    CURRENT_DEFAULT_ROOT=$(cd "$DEFAULT_INSTALL_ROOT" 2>/dev/null && pwd -P || echo "$DEFAULT_INSTALL_ROOT")
+    if [ "$CLONE_PARENT" != "$CURRENT_DEFAULT_ROOT" ]; then
         DEFAULT_INSTALL_ROOT=$CLONE_PARENT
-        echo "Using existing clone — install root set to '$DEFAULT_INSTALL_ROOT'"
-    else
-        echo "Proceeding with standard install root '$DEFAULT_INSTALL_ROOT'"
+        echo "Running from the clone at $SCRIPT_GIT_ROOT,"
+        echo "so the install root defaults to $CLONE_PARENT."
+        echo "That makes this clone the installation:"
+        echo "  - its origin is set to $DEFAULT_OPENRVDAS_REPO"
+        echo "  - it's switched to branch $DEFAULT_OPENRVDAS_BRANCH and updated"
+        echo "    (the repository and branch can be changed below)"
+        echo "  - it's handed to user $DEFAULT_RVDAS_USER"
+        echo "To leave it alone, enter another install root."
+        echo
     fi
-    echo
 fi
 
 read -p "OpenRVDAS install root? ($DEFAULT_INSTALL_ROOT) " INSTALL_ROOT
