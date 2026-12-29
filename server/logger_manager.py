@@ -913,11 +913,11 @@ def mark_stderr_line(line, error_level):
     either.
 
     error_level is this logger's state: the level its bare lines are shown
-    at, or None. A 'Traceback (most recent call last):' line starts an ERROR
-    block; an ERROR or CRITICAL log line starts one at its own level, for
-    what follows it (e.g. logging.exception's traceback); any other log line
-    ends it. A bare line in a block is given a prefix in the usual format,
-    with this time and '(stderr)' for the file, which both consoles read the
+    at, or None. A traceback header or an 'Exception in thread ...:' line
+    starts or promotes a block to CRITICAL, since the logger or thread has
+    stopped (#867). An ERROR or CRITICAL log line starts one at its own level;
+    any other log line ends it. A bare line in a block is given a prefix in
+    the usual format, with this time and '(stderr)' for the file, which both consoles read the
     way they read any log line. Blank lines, and bare lines outside a block,
     are left as they are. The logger's stderr file on disk is unaffected:
     LoggerRunner writes it separately.
@@ -928,8 +928,9 @@ def mark_stderr_line(line, error_level):
     if match:
         levelno = int(match.group(1))
         return line, (levelno if levelno >= logging.ERROR else None)
-    if line.startswith('Traceback (most recent call last):'):
-        error_level = max(error_level or 0, logging.ERROR)
+    if (line.startswith('Traceback (most recent call last):')
+            or re.match(r'^Exception in thread .+:\s*$', line)):
+        error_level = max(error_level or 0, logging.CRITICAL)
     if not error_level or not line.strip():
         return line, error_level
     now = time.strftime(LOGGING_TIME_FORMAT, time.gmtime())

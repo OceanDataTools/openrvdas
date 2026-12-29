@@ -239,14 +239,14 @@ class TestMarkStderrLine(unittest.TestCase):
             published.append(out)
         return levels, published
 
-    def test_traceback_on_its_own_is_an_error(self):
+    def test_traceback_on_its_own_is_critical(self):
         """The port-clash case: a logger dies of an exception it never logs."""
         levels, published = self.run_lines([
             'Traceback (most recent call last):',
             '  File ".../udp_reader.py", line 165, in _open_socket',
             'OSError: [Errno 48] Address already in use'])
-        self.assertEqual(levels, ['ERROR', 'ERROR', 'ERROR'])
-        self.assertTrue(all(' 40 ERROR (stderr) ' in line for line in published))
+        self.assertEqual(levels, ['CRITICAL', 'CRITICAL', 'CRITICAL'])
+        self.assertTrue(all(' 50 CRITICAL (stderr) ' in line for line in published))
         self.assertTrue(published[2].endswith('OSError: [Errno 48] Address already in use'))
 
     def test_traceback_after_a_critical_line_takes_its_level(self):
@@ -263,16 +263,34 @@ class TestMarkStderrLine(unittest.TestCase):
             'ValueError: bad',
             '2026-12-28T10:00:02Z 20 INFO listener.py:57 Instantiating logger',
             'a stray print() line'])
-        self.assertEqual(levels, ['ERROR', 'ERROR', 'INFO', None])
+        self.assertEqual(levels, ['CRITICAL', 'CRITICAL', 'INFO', None])
         self.assertEqual(published[3], 'a stray print() line')
 
     def test_continuation_of_an_error_log_message(self):
-        """logging.exception's traceback follows its ERROR line."""
+        """An ordinary multi-line ERROR message keeps its level."""
         levels, _ = self.run_lines([
             '2026-12-28T10:00:01Z 40 ERROR listener.py:120 Listener received exception:',
             '  File "listener.py", line 99, in run',
             'KeyError: x'])
         self.assertEqual(levels, ['ERROR', 'ERROR', 'ERROR'])
+
+    def test_traceback_escalates_an_error_block(self):
+        levels, _ = self.run_lines([
+            '2026-12-28T10:00:01Z 40 ERROR listener.py:125 Listener received exception:',
+            'Traceback (most recent call last):',
+            '  File "listener.py", line 99, in run',
+            'OSError: address already in use'])
+        self.assertEqual(levels, ['ERROR', 'CRITICAL', 'CRITICAL', 'CRITICAL'])
+
+    def test_thread_exception_header_starts_a_critical_block(self):
+        lines = ['Exception in thread Thread-3 (_run_reader):',
+                 'Traceback (most recent call last):',
+                 '  File "composed_reader.py", line 211, in _run_reader',
+                 'OSError: address already in use']
+        levels, published = self.run_lines(lines)
+        self.assertEqual(levels, ['CRITICAL'] * len(lines))
+        self.assertTrue(published[0].endswith(lines[0]))
+        self.assertTrue(all(' 50 CRITICAL (stderr) ' in line for line in published))
 
     def test_ordinary_lines_unchanged(self):
         lines = ['2026-12-28T10:00:00Z 20 INFO listener.py:91 Running',
@@ -287,7 +305,7 @@ class TestMarkStderrLine(unittest.TestCase):
             'Traceback (most recent call last):', 'KeyError: x', '',
             'During handling of the above exception, another exception occurred:'])
         self.assertEqual(published[2], '')
-        self.assertEqual(levels[3], 'ERROR')
+        self.assertEqual(levels[3], 'CRITICAL')
 
     def test_forward_logger_stderr_keeps_state_per_logger(self):
         """Each logger's lines are marked by its own history."""
@@ -299,7 +317,7 @@ class TestMarkStderrLine(unittest.TestCase):
         forward(manager, 'gyr1', 'OSError: nope')
         lines = [(name, value) for record in writer.records
                  for name, value in record.fields.items()]
-        self.assertIn(' 40 ERROR (stderr) OSError: nope', lines[2][1])
+        self.assertIn(' 50 CRITICAL (stderr) OSError: nope', lines[2][1])
         self.assertEqual(lines[2][0], 'stderr:logger:gyr1')
         self.assertEqual(lines[1], ('stderr:logger:s330', 'plain output from s330'))
 
