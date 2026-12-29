@@ -102,7 +102,7 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 </span><span id="L-23"><a href="#L-23"><span class="linenos"> 23</span></a><span class="sd">        ```</span>
 </span><span id="L-24"><a href="#L-24"><span class="linenos"> 24</span></a><span class="sd">        writer = ComposedWriter(transforms=[TimestampTransform(),</span>
 </span><span id="L-25"><a href="#L-25"><span class="linenos"> 25</span></a><span class="sd">                                            PrefixTransform('gyr1')],</span>
-</span><span id="L-26"><a href="#L-26"><span class="linenos"> 26</span></a><span class="sd">                                writers=[NetworkWriter(':6221'),</span>
+</span><span id="L-26"><a href="#L-26"><span class="linenos"> 26</span></a><span class="sd">                                writers=[UDPWriter(port=6221),</span>
 </span><span id="L-27"><a href="#L-27"><span class="linenos"> 27</span></a><span class="sd">                                         LogfileWriter('/logs/gyr1')],</span>
 </span><span id="L-28"><a href="#L-28"><span class="linenos"> 28</span></a><span class="sd">                                )</span>
 </span><span id="L-29"><a href="#L-29"><span class="linenos"> 29</span></a><span class="sd">        ```</span>
@@ -237,7 +237,7 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 </span><span id="ComposedWriter-24"><a href="#ComposedWriter-24"><span class="linenos"> 24</span></a><span class="sd">        ```</span>
 </span><span id="ComposedWriter-25"><a href="#ComposedWriter-25"><span class="linenos"> 25</span></a><span class="sd">        writer = ComposedWriter(transforms=[TimestampTransform(),</span>
 </span><span id="ComposedWriter-26"><a href="#ComposedWriter-26"><span class="linenos"> 26</span></a><span class="sd">                                            PrefixTransform('gyr1')],</span>
-</span><span id="ComposedWriter-27"><a href="#ComposedWriter-27"><span class="linenos"> 27</span></a><span class="sd">                                writers=[NetworkWriter(':6221'),</span>
+</span><span id="ComposedWriter-27"><a href="#ComposedWriter-27"><span class="linenos"> 27</span></a><span class="sd">                                writers=[UDPWriter(port=6221),</span>
 </span><span id="ComposedWriter-28"><a href="#ComposedWriter-28"><span class="linenos"> 28</span></a><span class="sd">                                         LogfileWriter('/logs/gyr1')],</span>
 </span><span id="ComposedWriter-29"><a href="#ComposedWriter-29"><span class="linenos"> 29</span></a><span class="sd">                                )</span>
 </span><span id="ComposedWriter-30"><a href="#ComposedWriter-30"><span class="linenos"> 30</span></a><span class="sd">        ```</span>
@@ -375,7 +375,7 @@ input format is Unknown unless overridden.</p>
 </span><span id="ComposedWriter.__init__-24"><a href="#ComposedWriter.__init__-24"><span class="linenos">24</span></a><span class="sd">        ```</span>
 </span><span id="ComposedWriter.__init__-25"><a href="#ComposedWriter.__init__-25"><span class="linenos">25</span></a><span class="sd">        writer = ComposedWriter(transforms=[TimestampTransform(),</span>
 </span><span id="ComposedWriter.__init__-26"><a href="#ComposedWriter.__init__-26"><span class="linenos">26</span></a><span class="sd">                                            PrefixTransform('gyr1')],</span>
-</span><span id="ComposedWriter.__init__-27"><a href="#ComposedWriter.__init__-27"><span class="linenos">27</span></a><span class="sd">                                writers=[NetworkWriter(':6221'),</span>
+</span><span id="ComposedWriter.__init__-27"><a href="#ComposedWriter.__init__-27"><span class="linenos">27</span></a><span class="sd">                                writers=[UDPWriter(port=6221),</span>
 </span><span id="ComposedWriter.__init__-28"><a href="#ComposedWriter.__init__-28"><span class="linenos">28</span></a><span class="sd">                                         LogfileWriter('/logs/gyr1')],</span>
 </span><span id="ComposedWriter.__init__-29"><a href="#ComposedWriter.__init__-29"><span class="linenos">29</span></a><span class="sd">                                )</span>
 </span><span id="ComposedWriter.__init__-30"><a href="#ComposedWriter.__init__-30"><span class="linenos">30</span></a><span class="sd">        ```</span>
@@ -421,7 +421,7 @@ writers        A single Writer or a list of Writers.
 
 <pre><code>writer = ComposedWriter(transforms=[TimestampTransform(),
                                     PrefixTransform('gyr1')],
-                        writers=[NetworkWriter(':6221'),
+                        writers=[UDPWriter(port=6221),
                                  LogfileWriter('/logs/gyr1')],
                         )
 </code></pre>

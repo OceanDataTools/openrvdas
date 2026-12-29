@@ -67,20 +67,20 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 
                         <div class="pdoc-code codehilite"><pre><span></span><span id="L-1"><a href="#L-1"><span class="linenos"> 1</span></a><span class="ch">#!/usr/bin/env python3</span>
 </span><span id="L-2"><a href="#L-2"><span class="linenos"> 2</span></a>
-</span><span id="L-3"><a href="#L-3"><span class="linenos"> 3</span></a><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+</span><span id="L-3"><a href="#L-3"><span class="linenos"> 3</span></a><span class="kn">from</span><span class="w"> </span><span class="nn">logger.writers.writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">Writer</span>  <span class="c1"># noqa: E402</span>
 </span><span id="L-4"><a href="#L-4"><span class="linenos"> 4</span></a>
-</span><span id="L-5"><a href="#L-5"><span class="linenos"> 5</span></a><span class="kn">from</span><span class="w"> </span><span class="nn">logger.writers.writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">Writer</span>  <span class="c1"># noqa: E402</span>
-</span><span id="L-6"><a href="#L-6"><span class="linenos"> 6</span></a>
-</span><span id="L-7"><a href="#L-7"><span class="linenos"> 7</span></a>
-</span><span id="L-8"><a href="#L-8"><span class="linenos"> 8</span></a><span class="k">class</span><span class="w"> </span><span class="nc">NetworkWriter</span><span class="p">(</span><span class="n">Writer</span><span class="p">):</span>
-</span><span id="L-9"><a href="#L-9"><span class="linenos"> 9</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">network</span><span class="p">,</span> <span class="n">num_retry</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">eol</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span>
-</span><span id="L-10"><a href="#L-10"><span class="linenos">10</span></a>                 <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span><span class="p">,</span> <span class="n">encoding_errors</span><span class="o">=</span><span class="s1">'ignore'</span><span class="p">):</span>
-</span><span id="L-11"><a href="#L-11"><span class="linenos">11</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-</span><span id="L-12"><a href="#L-12"><span class="linenos">12</span></a>        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"NetworkWriter has been replaced by TCPWriter and UDPWriter"</span><span class="p">)</span>
-</span><span id="L-13"><a href="#L-13"><span class="linenos">13</span></a>
-</span><span id="L-14"><a href="#L-14"><span class="linenos">14</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
-</span><span id="L-15"><a href="#L-15"><span class="linenos">15</span></a>        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"not writing anything: NetworkWriter has been replaced "</span>
-</span><span id="L-16"><a href="#L-16"><span class="linenos">16</span></a>                      <span class="s2">"by TCPWriter and UDPWriter"</span><span class="p">)</span>
+</span><span id="L-5"><a href="#L-5"><span class="linenos"> 5</span></a>
+</span><span id="L-6"><a href="#L-6"><span class="linenos"> 6</span></a><span class="k">class</span><span class="w"> </span><span class="nc">NetworkWriter</span><span class="p">(</span><span class="n">Writer</span><span class="p">):</span>
+</span><span id="L-7"><a href="#L-7"><span class="linenos"> 7</span></a><span class="w">    </span><span class="sd">"""Replaced by TCPWriter and UDPWriter. Kept so that a config naming it</span>
+</span><span id="L-8"><a href="#L-8"><span class="linenos"> 8</span></a><span class="sd">    is told what to use instead, rather than that the class doesn't exist;</span>
+</span><span id="L-9"><a href="#L-9"><span class="linenos"> 9</span></a><span class="sd">    it can't be built (#852). (It used to fail with a NameError instead.)"""</span>
+</span><span id="L-10"><a href="#L-10"><span class="linenos">10</span></a>
+</span><span id="L-11"><a href="#L-11"><span class="linenos">11</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="L-12"><a href="#L-12"><span class="linenos">12</span></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'NetworkWriter was replaced by TCPWriter and UDPWriter; '</span>
+</span><span id="L-13"><a href="#L-13"><span class="linenos">13</span></a>                         <span class="s1">'use one of those'</span><span class="p">)</span>
+</span><span id="L-14"><a href="#L-14"><span class="linenos">14</span></a>
+</span><span id="L-15"><a href="#L-15"><span class="linenos">15</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
+</span><span id="L-16"><a href="#L-16"><span class="linenos">16</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'NetworkWriter was replaced by TCPWriter and UDPWriter'</span><span class="p">)</span>
 </span></pre></div>
 
 
@@ -96,22 +96,23 @@ openrvdas<wbr>.<a href="./../../logger.html">logger</a><wbr>.<a href="./../write
 
     </div>
     <a class="headerlink" href="#NetworkWriter"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="NetworkWriter-9"><a href="#NetworkWriter-9"><span class="linenos"> 9</span></a><span class="k">class</span><span class="w"> </span><span class="nc">NetworkWriter</span><span class="p">(</span><span class="n">Writer</span><span class="p">):</span>
-</span><span id="NetworkWriter-10"><a href="#NetworkWriter-10"><span class="linenos">10</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">network</span><span class="p">,</span> <span class="n">num_retry</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">eol</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span>
-</span><span id="NetworkWriter-11"><a href="#NetworkWriter-11"><span class="linenos">11</span></a>                 <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span><span class="p">,</span> <span class="n">encoding_errors</span><span class="o">=</span><span class="s1">'ignore'</span><span class="p">):</span>
-</span><span id="NetworkWriter-12"><a href="#NetworkWriter-12"><span class="linenos">12</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-</span><span id="NetworkWriter-13"><a href="#NetworkWriter-13"><span class="linenos">13</span></a>        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"NetworkWriter has been replaced by TCPWriter and UDPWriter"</span><span class="p">)</span>
-</span><span id="NetworkWriter-14"><a href="#NetworkWriter-14"><span class="linenos">14</span></a>
-</span><span id="NetworkWriter-15"><a href="#NetworkWriter-15"><span class="linenos">15</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
-</span><span id="NetworkWriter-16"><a href="#NetworkWriter-16"><span class="linenos">16</span></a>        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"not writing anything: NetworkWriter has been replaced "</span>
-</span><span id="NetworkWriter-17"><a href="#NetworkWriter-17"><span class="linenos">17</span></a>                      <span class="s2">"by TCPWriter and UDPWriter"</span><span class="p">)</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="NetworkWriter-7"><a href="#NetworkWriter-7"><span class="linenos"> 7</span></a><span class="k">class</span><span class="w"> </span><span class="nc">NetworkWriter</span><span class="p">(</span><span class="n">Writer</span><span class="p">):</span>
+</span><span id="NetworkWriter-8"><a href="#NetworkWriter-8"><span class="linenos"> 8</span></a><span class="w">    </span><span class="sd">"""Replaced by TCPWriter and UDPWriter. Kept so that a config naming it</span>
+</span><span id="NetworkWriter-9"><a href="#NetworkWriter-9"><span class="linenos"> 9</span></a><span class="sd">    is told what to use instead, rather than that the class doesn't exist;</span>
+</span><span id="NetworkWriter-10"><a href="#NetworkWriter-10"><span class="linenos">10</span></a><span class="sd">    it can't be built (#852). (It used to fail with a NameError instead.)"""</span>
+</span><span id="NetworkWriter-11"><a href="#NetworkWriter-11"><span class="linenos">11</span></a>
+</span><span id="NetworkWriter-12"><a href="#NetworkWriter-12"><span class="linenos">12</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="NetworkWriter-13"><a href="#NetworkWriter-13"><span class="linenos">13</span></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'NetworkWriter was replaced by TCPWriter and UDPWriter; '</span>
+</span><span id="NetworkWriter-14"><a href="#NetworkWriter-14"><span class="linenos">14</span></a>                         <span class="s1">'use one of those'</span><span class="p">)</span>
+</span><span id="NetworkWriter-15"><a href="#NetworkWriter-15"><span class="linenos">15</span></a>
+</span><span id="NetworkWriter-16"><a href="#NetworkWriter-16"><span class="linenos">16</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
+</span><span id="NetworkWriter-17"><a href="#NetworkWriter-17"><span class="linenos">17</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'NetworkWriter was replaced by TCPWriter and UDPWriter'</span><span class="p">)</span>
 </span></pre></div>
 
 
-            <div class="docstring"><p>Base class Writer about which we know nothing else. By default the
-input format is Unknown unless overridden.</p>
-
-<p>Passes arguments quiet, encoding and encoding_errors up to BaseModule</p>
+            <div class="docstring"><p>Replaced by TCPWriter and UDPWriter. Kept so that a config naming it
+is told what to use instead, rather than that the class doesn't exist;
+it can't be built (#852). (It used to fail with a NameError instead.)</p>
 </div>
 
 
@@ -119,16 +120,15 @@ input format is Unknown unless overridden.</p>
                                         <input id="NetworkWriter.__init__-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
 <div class="attr function">
             
-        <span class="name">NetworkWriter</span><span class="signature pdoc-code multiline">(<span class="param">	<span class="n">network</span>,</span><span class="param">	<span class="n">num_retry</span><span class="o">=</span><span class="mi">2</span>,</span><span class="param">	<span class="n">eol</span><span class="o">=</span><span class="s1">''</span>,</span><span class="param">	<span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span>,</span><span class="param">	<span class="n">encoding_errors</span><span class="o">=</span><span class="s1">'ignore'</span></span>)</span>
+        <span class="name">NetworkWriter</span><span class="signature pdoc-code condensed">(<span class="param"><span class="o">*</span><span class="n">args</span>, </span><span class="param"><span class="o">**</span><span class="n">kwargs</span></span>)</span>
 
                 <label class="view-source-button" for="NetworkWriter.__init__-view-source"><span>View Source</span></label>
 
     </div>
     <a class="headerlink" href="#NetworkWriter.__init__"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="NetworkWriter.__init__-10"><a href="#NetworkWriter.__init__-10"><span class="linenos">10</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">network</span><span class="p">,</span> <span class="n">num_retry</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">eol</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span>
-</span><span id="NetworkWriter.__init__-11"><a href="#NetworkWriter.__init__-11"><span class="linenos">11</span></a>                 <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf-8'</span><span class="p">,</span> <span class="n">encoding_errors</span><span class="o">=</span><span class="s1">'ignore'</span><span class="p">):</span>
-</span><span id="NetworkWriter.__init__-12"><a href="#NetworkWriter.__init__-12"><span class="linenos">12</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-</span><span id="NetworkWriter.__init__-13"><a href="#NetworkWriter.__init__-13"><span class="linenos">13</span></a>        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"NetworkWriter has been replaced by TCPWriter and UDPWriter"</span><span class="p">)</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="NetworkWriter.__init__-12"><a href="#NetworkWriter.__init__-12"><span class="linenos">12</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="NetworkWriter.__init__-13"><a href="#NetworkWriter.__init__-13"><span class="linenos">13</span></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'NetworkWriter was replaced by TCPWriter and UDPWriter; '</span>
+</span><span id="NetworkWriter.__init__-14"><a href="#NetworkWriter.__init__-14"><span class="linenos">14</span></a>                         <span class="s1">'use one of those'</span><span class="p">)</span>
 </span></pre></div>
 
 
@@ -148,9 +148,8 @@ input format is Unknown unless overridden.</p>
 
     </div>
     <a class="headerlink" href="#NetworkWriter.write"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="NetworkWriter.write-15"><a href="#NetworkWriter.write-15"><span class="linenos">15</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
-</span><span id="NetworkWriter.write-16"><a href="#NetworkWriter.write-16"><span class="linenos">16</span></a>        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"not writing anything: NetworkWriter has been replaced "</span>
-</span><span id="NetworkWriter.write-17"><a href="#NetworkWriter.write-17"><span class="linenos">17</span></a>                      <span class="s2">"by TCPWriter and UDPWriter"</span><span class="p">)</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="NetworkWriter.write-16"><a href="#NetworkWriter.write-16"><span class="linenos">16</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
+</span><span id="NetworkWriter.write-17"><a href="#NetworkWriter.write-17"><span class="linenos">17</span></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s1">'NetworkWriter was replaced by TCPWriter and UDPWriter'</span><span class="p">)</span>
 </span></pre></div>
 
 
