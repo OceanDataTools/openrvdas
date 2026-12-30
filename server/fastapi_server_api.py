@@ -7,7 +7,8 @@ from typing import Any, Dict
 from os.path import dirname, realpath
 sys.path.append(dirname(dirname(realpath(__file__))))
 from server.server_api import ServerAPI  # noqa: E402
-from web_backend.async_fastapi_server_api import AsyncFastAPIServerAPI
+from web_backend.async_fastapi_server_api import AsyncFastAPIServerAPI  # noqa: E402
+
 
 class FastAPIServerAPI(ServerAPI):
     """
@@ -28,7 +29,7 @@ class FastAPIServerAPI(ServerAPI):
         """Start the background loop forever in a separate thread."""
         asyncio.set_event_loop(self._loop)
         self._loop.run_forever()
-    
+
     def _run(self, coro, timeout=None):
         """
         Submit a coroutine to the background loop and wait synchronously.
@@ -91,20 +92,20 @@ class FastAPIServerAPI(ServerAPI):
 
     def set_active_mode(self, mode: str):
         self._run(self._api.set_active_mode(mode))
-        logging.warning("set_active_mode, signal_update")
+        logging.debug("set_active_mode, signal_update")
         self.signal_update()
 
     def set_active_logger_config(self, logger_id: str, config_id: str):
         self._run(self._api.set_active_logger_config(logger_id, config_id))
-        logging.warning("set_active_logger_config, signal_update")
+        logging.debug("set_active_logger_config, signal_update")
         self.signal_update()
 
     def load_configuration(self, configuration):
         self._run(self._api.load_configuration(configuration))
-        logging.warning("load_configuration, signal_load")
+        logging.debug("load_configuration, signal_load")
         self.signal_load()
 
     def delete_configuration(self):
         self._run(self._api.delete_configuration())
-        logging.warning("delete_configuration, signal_load")
+        logging.debug("delete_configuration, signal_load")
         self.signal_load()
