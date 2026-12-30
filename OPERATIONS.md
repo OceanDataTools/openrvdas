@@ -363,14 +363,19 @@ then a pointer-bump PR in the main repo picks it up (e.g. #632). Work that
 touches submodule pointers must be serialized — parallel branches collide on
 those two lines.
 
-**Pinned commits can be orphaned.** The template repos sync their `openrvdas`
-branches to new template releases by rebasing and force-moving them, so a
-commit OpenRVDAS pinned can end up on no branch or tag, and a fresh clone of
-that release then fails once GitHub garbage-collects it. Releases tag each
-pinned commit as `openrvdas-<version>` in its own repo (RELEASING.md step 3),
-and the **Submodule Pins** CI check (`scripts/check_submodule_pins.sh`) fails
-on any pointer that isn't on a branch or tag, and on a release tag whose
-`openrvdas-<version>` tags are missing (#760).
+**Pinned commits stay on a branch; tags and a CI check are the safety net.**
+The template repos take each release into their `openrvdas` branches by
+merging it (their RELEASING.md, "Taking a release into a project"; #868), so
+nothing is rewritten and a commit OpenRVDAS pinned stays reachable. Through
+frontend v2.0.1 and backend v2.1.0 they rebased and force-moved those
+branches instead, which left the backend commits pinned by v2.7.0 and several
+release candidates on no branch or tag; a fresh clone of such a release fails
+once GitHub garbage-collects the commit. So releases still tag each pinned
+commit as `openrvdas-<version>` in its own repo (RELEASING.md step 3), and the
+**Submodule Pins** CI check (`scripts/check_submodule_pins.sh`) fails on any
+pointer that isn't on a branch or tag, and on a release tag whose
+`openrvdas-<version>` tags are missing (#760). They matter again if a template
+branch is ever rewritten.
 
 `web_backend` requires **Python ≥ 3.11** (stdlib `tomllib`), the same floor as
 the core package since #716, so the installer builds both venvs with one
