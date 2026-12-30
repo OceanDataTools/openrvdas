@@ -10,8 +10,10 @@ available commands, and use arrow keys to navigate command history.
 
 Args:
     --database
-        Either 'django' or 'sqlite'; which database to connect to for OpenRVDAS
-        state. If not specified, defaults to 'django'.
+        Which database to connect to for OpenRVDAS state: 'django' for the
+        Django console's, 'fastapi' for the React console's backend (as for
+        'logger_manager --database fastapi'), or 'sqlite'. If not specified,
+        defaults to 'django'.
     -v
         If specified, increase verbosity of diagnostics from 'warning'
         to 'info'. If repeated, increase to 'debug'.
@@ -40,9 +42,10 @@ from server.server_api_command_line import ServerAPICommandLine  # noqa: E402
 if __name__ == '__main__':  # noqa: C901
     parser = argparse.ArgumentParser()
     parser.add_argument('--database', dest='database', action='store',
-                        choices=['django', 'sqlite'],
+                        choices=['django', 'fastapi', 'sqlite'],
                         default='django', help='Which backing store database '
-                        'to connect to')
+                        'to connect to: django for the Django console, '
+                        'fastapi for the React console\'s backend')
 
     parser.add_argument('-v', '--verbosity', dest='verbosity',
                         default=0, action='count',
@@ -64,6 +67,9 @@ if __name__ == '__main__':  # noqa: C901
     if args.database == 'django':
         from django_gui.django_server_api import DjangoServerAPI
         api = DjangoServerAPI()
+    elif args.database == 'fastapi':
+        from server.fastapi_server_api import FastAPIServerAPI
+        api = FastAPIServerAPI()
     elif args.database == 'sqlite':
         from server.sqlite_server_api import SQLiteServerAPI
         api = SQLiteServerAPI()
