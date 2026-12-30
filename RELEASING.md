@@ -60,12 +60,13 @@ gh pr merge <PR number> --merge
 ### 3. Tag the submodule commits, then the merge commit
 
 The release pins exact commits of `web_backend` (fastapi-template) and
-`web_frontend` (vite-react-template). Their `openrvdas` branches are rebased
-and force-moved when synced to new template releases, which can leave a
-pinned commit on no branch or tag, and once GitHub garbage-collects it, a
-fresh clone of the release fails at `git submodule update`. That happened to
-the backend commits pinned by v2.7.0 and several release candidates (#760).
-So first tag each pinned commit in its own repository:
+`web_frontend` (vite-react-template). Their `openrvdas` branches now take each
+template release in by merging it (#868), so a pinned commit stays on a
+branch. They used to be rebased and force-moved instead, which left the
+backend commits pinned by v2.7.0 and several release candidates on no branch
+or tag; once GitHub garbage-collects such a commit, a fresh clone of the
+release fails at `git submodule update` (#760). So, as a safety net, first tag
+each pinned commit in its own repository:
 
 ```bash
 VERSION=v2.6.2

@@ -4,12 +4,14 @@
 # or tag of the submodule's repository (#760).
 #
 # web_backend and web_frontend track the openrvdas branches of
-# fastapi-template and vite-react-template. Those branches are synced to new
-# template releases by rebasing and force-moving them, which can leave a
-# commit that an OpenRVDAS release pinned on no branch or tag. GitHub serves
-# such a commit by SHA for a while, but once it's garbage-collected a fresh
-# clone of that release fails at `git submodule update`. This happened to
-# the backend commits pinned by v2.7.0 and several release candidates.
+# fastapi-template and vite-react-template. Those branches now take each
+# template release in by merging it (#868), so pinned commits stay on them;
+# this check is the safety net in case one is ever rewritten. They used to be
+# rebased and force-moved, which left commits that OpenRVDAS releases pinned
+# on no branch or tag. GitHub serves such a commit by SHA for a while, but
+# once it's garbage-collected a fresh clone of that release fails at
+# `git submodule update`. This happened to the backend commits pinned by
+# v2.7.0 and several release candidates.
 #
 # RELEASING.md tags each pinned commit as openrvdas-<version> in its
 # submodule's repository before the release is tagged. With a tag name as the
